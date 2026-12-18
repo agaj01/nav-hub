@@ -128,23 +128,34 @@ body {
 .link-desc { font-size: 11px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tag-internal { font-size: 10px; color: var(--internal); border: 1px solid var(--internal); border-radius: 4px; padding: 0 4px; margin-left: auto; flex-shrink: 0; }
 
-/* Update list（单列，一条一行） */
+/* Update list（单列；内容放下方，多行完整显示） */
 .update-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
 .update-row {
-  display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "source title dates" "summary summary summary";
+  align-items: center; gap: 6px 12px; padding: 12px 16px; min-width: 0;
   border-bottom: 1px solid var(--border); text-decoration: none; color: var(--text); font-size: 13px;
 }
 .update-row:last-child { border-bottom: none; }
 .update-row:hover { background: var(--card-hover); }
-.update-source { flex-shrink: 0; font-size: 11px; color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 3px 8px; white-space: nowrap; }
-.update-title { font-weight: 550; white-space: nowrap; }
-.update-summary { color: var(--text-sub); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-.update-dates { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
+.update-source { grid-area: source; flex-shrink: 0; font-size: 11px; color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 3px 8px; white-space: nowrap; }
+.update-title { grid-area: title; min-width: 0; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.update-summary {
+  grid-area: summary; min-width: 0;
+  color: var(--text-sub); font-size: 12px; line-height: 1.65;
+  white-space: pre-wrap; word-break: break-word;
+}
+.update-dates { grid-area: dates; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
 .update-date { font-size: 11px; color: var(--text-sub); white-space: nowrap; }
 .update-date em { font-style: normal; color: var(--accent); margin-right: 5px; font-size: 10px; }
 @media (max-width: 640px) {
-  .update-row { flex-wrap: wrap; gap: 6px 10px; }
-  .update-summary { flex-basis: 100%; order: 4; }
+  .update-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "source dates" "title title" "summary summary";
+    gap: 5px 10px;
+  }
+  .update-dates { flex-direction: row; gap: 10px; margin-left: 0; }
 }
 
 /* News list */
