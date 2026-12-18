@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS links (
   icon TEXT DEFAULT '',
   description TEXT DEFAULT '',
   sort_order INTEGER DEFAULT 0,
+  clicks INTEGER NOT NULL DEFAULT 0, -- 点击次数（用于导航按点击频率排序）
   enabled INTEGER DEFAULT 1,
   created_at TEXT DEFAULT (datetime('now'))
 );

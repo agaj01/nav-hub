@@ -19,11 +19,6 @@ function fmtDate(d) {
   return d.length > 10 ? d.slice(0, 10) : d;
 }
 
-function fmtDateTime(d) {
-  if (!d) return '';
-  return d.length > 16 ? d.slice(0, 16) : d;
-}
-
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg;
@@ -83,6 +78,9 @@ function renderLinks() {
     if (!matchesQuery(`${l.name} ${l.description} ${l.category} ${l.url} ${l.url_internal || ''}`)) return;
     (groups[l.category] ||= []).push(l);
   });
+  // 组内按点击次数降序；次数相同按后台排序值
+  Object.values(groups).forEach((items) => items.sort((a, b) =>
+    (b.clicks || 0) - (a.clicks || 0) || (a.sort_order || 0) - (b.sort_order || 0) || a.id - b.id));
 
   const isInternal = currentMode === 'internal';
   const internalCount = DATA.links.filter((l) => l.url_internal).length;
@@ -106,7 +104,7 @@ function renderLinks() {
           const useInternal = isInternal && !!l.url_internal;
           const href = useInternal ? l.url_internal : l.url;
           return `
-          <a class="link-card ${useInternal ? 'internal' : ''}" href="${esc(safeUrl(href))}" target="_blank" rel="noopener">
+          <a class="link-card ${useInternal ? 'internal' : ''}" data-id="${l.id}" href="${esc(safeUrl(href))}" target="_blank" rel="noopener">
             <span class="link-icon">${esc((l.icon || l.name || '?').slice(0, 1).toUpperCase())}</span>
             <span class="link-info">
               <span class="link-name">${esc(l.name)}</span>
@@ -121,7 +119,9 @@ function renderLinks() {
 }
 
 function renderUpdates() {
-  const list = DATA.updates.filter((u) => matchesQuery(`${u.title} ${u.summary}`));
+  const list = DATA.updates
+    .filter((u) => matchesQuery(`${u.title} ${u.summary}`))
+    .sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''));
   const sourceMap = Object.fromEntries(DATA.sources.map((s) => [s.id, s.name]));
   $('#updateBadge').textContent = DATA.updates.length || '';
   $('#updateMeta').textContent = `共 ${DATA.updates.length} 条`;
@@ -138,7 +138,6 @@ function renderUpdates() {
       ${u.summary ? `<span class="update-summary">${esc(u.summary)}</span>` : ''}
       <span class="update-dates">
         <span class="update-date"><em>发布</em>${esc(fmtDate(u.published_at))}</span>
-        <span class="update-date"><em>更新</em>${esc(fmtDateTime(u.fetched_at))}</span>
       </span>
     </a>`).join('');
 }
@@ -169,6 +168,22 @@ function renderAll() {
 }
 
 $('#search').addEventListener('input', renderAll);
+
+// 点击导航卡片时记录次数（不立即重排，避免页面跳动；下次刷新/搜索按新顺序）
+$('#linkGroups').addEventListener('click', (e) => {
+  const card = e.target.closest('.link-card');
+  if (!card) return;
+  const id = Number(card.dataset.id);
+  if (!id) return;
+  const link = DATA.links.find((l) => l.id === id);
+  if (link) link.clicks = (link.clicks || 0) + 1;
+  fetch('/api/click', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id }),
+    keepalive: true,
+  }).catch(() => {});
+});
 
 async function bootstrap() {
   try {

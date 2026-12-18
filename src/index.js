@@ -84,7 +84,7 @@ async function handleApi(request, env, path, url) {
   if (method === 'GET' && path === '/api/bootstrap') {
     const [settings, links, sources, updates, news] = await Promise.all([
       allSettings(env),
-      env.DB.prepare('SELECT * FROM links WHERE enabled=1 ORDER BY sort_order, id').all(),
+      env.DB.prepare('SELECT * FROM links WHERE enabled=1 ORDER BY clicks DESC, sort_order, id').all(),
       env.DB.prepare('SELECT id,name,type,kind FROM sources WHERE enabled=1 ORDER BY sort_order').all(),
       // 每个数据源只取一条：抓取时由解析器排序决定 is_latest（爱快 4.0 优先、群晖按日期最新）
       env.DB.prepare('SELECT * FROM updates WHERE is_latest=1 ORDER BY published_at DESC').all(),
@@ -97,6 +97,15 @@ async function handleApi(request, env, path, url) {
       updates: updates.results || [],
       news: news.results || [],
     });
+  }
+
+  // ---------- 公开：记录导航点击次数 ----------
+  if (path === '/api/click' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) return json({ error: '参数错误' }, 400);
+    await env.DB.prepare('UPDATE links SET clicks = clicks + 1 WHERE id = ? AND enabled = 1').bind(id).run();
+    return json({ ok: true });
   }
 
   // ---------- 以下均需鉴权 ----------
