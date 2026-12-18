@@ -129,9 +129,9 @@ body {
 .tag-internal { font-size: 10px; color: var(--internal); border: 1px solid var(--internal); border-radius: 4px; padding: 0 4px; margin-left: auto; flex-shrink: 0; }
 
 /* Update list（单列，一条一行） */
-.update-list { display: grid; gap: 2px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+.update-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
 .update-row {
-  display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+  display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-width: 0;
   border-bottom: 1px solid var(--border); text-decoration: none; color: var(--text); font-size: 13px;
 }
 .update-row:last-child { border-bottom: none; }
