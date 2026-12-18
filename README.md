@@ -7,17 +7,30 @@
 - **域名**：https://agaj.info 和 https://www.agaj.info（均绑到 nav-hub，workers.dev 已关闭）
 - **账户**：Jinglei1@msn.com (`f44f91bb44640d0565309ef3b8c0862e`)
 - **D1**：`nav_hub_db` = `f2d95cac-fe96-4f05-8e68-4ecd8d82f19e`，已建 7 表 + 示例数据
-- **管理员**：admin（首次初始化密码已设置；忘记可在后台改，或清 admins 表后走 /api/setup 重设）
+- **管理员**：admin / `NavHub2026!`（2026-12-18 重置；可在后台改）
+- **源码**：https://github.com/agaj01/nav-hub
 - **Cron**：每 6 小时自动抓取
 - 说明：本机 DNS 把裸域 `agaj.info` 污染到 119.29.29.29，直连失败；`www.agaj.info` 可直连。线上两者均正常。
 
 ## 功能
 
-- **导航**：内/外网分组，按分类聚合，支持搜索与一键切换
-- **更新追踪**：爱快固件、群晖 DSM、GitHub Releases、自定义站点（URL + 正则）
-- **热点资讯**：任意 RSS 源聚合
-- **后台**： `/admin` 登录后可增删改导航/数据源、手动抓取、查看日志、改站点信息与密码
+- **导航**：每个站点一条记录，含外网链接（必填）+ 内网链接（可选）；前台一个总开关切换，切到内网时未设内网链接的站点仍用外网链接；按分类聚合、支持搜索
+- **更新追踪**：爱快固件（抓 4.0 下载页）、群晖 DSM、GitHub Releases、自定义站点（URL + 正则）；每个数据源前台只显示一条（抓取时排序决定，爱快 4.0 优先、群晖按版本号最新）
+- **热点资讯**：多个 RSS 源聚合，一条一行
+- **后台**：`/admin` 登录后可增删改导航/数据源、手动抓取、查看日志、改站点信息与密码
 - **鉴权**：单管理员，PBKDF2 密码哈希 + HMAC 签名 Cookie，不依赖 CF Access
+
+## 已验证可用的资讯 RSS 源（2026-12-18 实测）
+
+| 源 | URL | 默认启用 |
+|---|---|---|
+| IT之家 | https://www.ithome.com/rss/ | 是 |
+| Solidot | https://www.solidot.org/index.rss | 是 |
+| InfoQ 中文 | https://www.infoq.cn/feed | 是 |
+| 开源中国 | https://www.oschina.net/news/rss | 是 |
+| 阮一峰周刊 | https://github.com/ruanyf/weekly/commits/master.atom | 否（低频，24h） |
+| 少数派 | https://sspai.com/feed | 否 |
+| 虎嗅 / 36氪 / cnBeta | — | 实测不可解析，不建议使用 |
 
 ## 目录结构
 
@@ -92,7 +105,7 @@ wrangler deploy
 
 | 类型 | 必填字段 | 说明 |
 |---|---|---|
-| 爱快 `ikuai` | URL（可选） | 默认抓官方历史日志页，自动提取版本号与日期 |
+| 爱快 `ikuai` | URL（可选） | 抓官方下载页，提取 4.0/3.0/企业版版本号+日期，4.0 优先；无独立日志页时读页面内嵌更新内容 |
 | 群晖 `synology` | 机型 `model`（可选）、`dsm_major`（可选）、`lang`（可选） | 走官方 `findChangeLog` API（页面是 JS 渲染，静态 HTML 抓不到）；不填参数列出全部版本 |
 | GitHub `github` | owner、repo | 如 `microsoft` / `vscode`，抓 Releases |
 | RSS `rss` | URL | 任意 RSS/Atom Feed |
@@ -115,6 +128,29 @@ wrangler dev --local
 
 本地模式下需先在 `.dev.vars` 写 `SESSION_SECRET=xxx`（可选，仅本地生效）。
 Cron 在本地不会自动触发，用后台「抓取全部」手动跑。
+
+## GitHub 与自动部署
+
+源码已推送到 https://github.com/agaj01/nav-hub （main 分支）。
+本机 git https 推送会被代理掐断（schannel / SSL eof），因此提供了 `scripts/push-api.js` 走 GitHub Git Data API 推送（token 从 `gh auth token` 读，不落盘）：
+```bash
+node scripts/push-api.js
+```
+
+### 方式一（推荐）：Cloudflare Workers Builds
+
+CF 的 Workers Builds 不能通过 API 配置，只能在 Dashboard 连 Git。步骤：
+
+1. 打开 https://dash.cloudflare.com → 选账户 `Jinglei1@msn.com` → **Workers & Pages** → `nav-hub` → **设置 → 构建 → Git 存储库 → 连接**。
+2. 选 GitHub 仓库 `agaj01/nav-hub`，分支 `main`。
+3. 构建命令填 `npm run deploy:ci`（内含 preflight 校验，避免坏代码上线）；构建目录留空。
+4. 连接后，push 到 main 会自动构建部署。
+
+> 注意：连接时如果 CF 提示创建新 Worker，选择复用现有的 `nav-hub`，否则会丢失 D1 绑定和自定义域名。连接后到 Settings → Variables 确认 `SESSION_SECRET` secret 仍在（连接不会删 secret，但值得核对）。
+
+### 方式二（备选）：GitHub Actions
+
+如果不想用 Workers Builds，可加 `.github/workflows/deploy.yml`，用 `cloudflare/wrangler-action` + 仓库 Secret `CLOUDFLARE_API_TOKEN`（需在 CF 建 API Token，权限含 Workers Scripts:Edit + D1:Edit）。token 只放 GitHub Secret，不进代码。
 
 ## 排错
 

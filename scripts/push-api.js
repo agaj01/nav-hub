@@ -91,7 +91,7 @@ const files = [
 
   // 4) 创建 commit
   const commit = await api('POST', `/repos/${OWNER}/${REPO}/git/commits`, {
-    message: 'Initial commit: private nav & info aggregator (CF Workers + D1)',
+    message: process.env.COMMIT_MSG || 'Update: dual-link nav, 4.0 parser, RSS sources, auto-deploy docs',
     tree: newTree.sha,
     parents: parent ? [parent] : [],
   });
