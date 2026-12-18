@@ -33,6 +33,37 @@ export function stripTags(html = '') {
   ).trim();
 }
 
+// 发行说明：保留标题与多级列表，完整转成多行纯文本（不截断）
+export function releaseNoteText(html = '') {
+  let depth = 0;
+  const counters = [];
+  return decodeEntities(
+    html
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<(\/?)(ol|ul|li|h[1-6]|p|br)\b[^>]*>/gi, (_, close, rawTag) => {
+        const tag = rawTag.toLowerCase();
+        if (tag === 'br') return '\n';
+        if (tag === 'ol' || tag === 'ul') {
+          if (close) { depth = Math.max(0, depth - 1); counters.pop(); return ''; }
+          depth += 1; counters.push(0); return '\n';
+        }
+        if (tag === 'li') {
+          if (close) return '';
+          const n = (counters[depth - 1] || 0) + 1;
+          counters[depth - 1] = n;
+          return `\n${'  '.repeat(Math.max(0, depth - 1))}${n}. `;
+        }
+        return '\n';
+      })
+      .replace(/<[^>]+>/g, '')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/ +\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
+}
+
 async function fetchText(url, opts = {}) {
   const res = await fetch(url, {
     headers: { 'User-Agent': UA, Accept: 'text/html,application/json,application/rss+xml,application/xml;q=0.9,*/*;q=0.8' },
@@ -128,7 +159,7 @@ export async function parseSynology(config) {
       const version = (e.version || '').trim();
       if (!version) continue;
       const published = (e.publish_date || '').slice(0, 10);
-      const summary = stripTags(e.content || '').slice(0, 200).trim() || 'DSM 发行说明更新';
+      const summary = releaseNoteText(e.content || '') || 'DSM 发行说明更新';
       items.push({
         title: `DSM ${version}`,
         version,
