@@ -139,7 +139,9 @@ body {
 .update-source { flex-shrink: 0; font-size: 11px; color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 3px 8px; white-space: nowrap; }
 .update-title { font-weight: 550; white-space: nowrap; }
 .update-summary { color: var(--text-sub); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-.update-date { flex-shrink: 0; font-size: 11px; color: var(--text-sub); margin-left: auto; }
+.update-dates { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
+.update-date { font-size: 11px; color: var(--text-sub); white-space: nowrap; }
+.update-date em { font-style: normal; color: var(--accent); margin-right: 5px; font-size: 10px; }
 @media (max-width: 640px) {
   .update-row { flex-wrap: wrap; gap: 6px 10px; }
   .update-summary { flex-basis: 100%; order: 4; }

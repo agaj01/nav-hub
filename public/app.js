@@ -19,6 +19,11 @@ function fmtDate(d) {
   return d.length > 10 ? d.slice(0, 10) : d;
 }
 
+function fmtDateTime(d) {
+  if (!d) return '';
+  return d.length > 16 ? d.slice(0, 16) : d;
+}
+
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg;
@@ -131,7 +136,10 @@ function renderUpdates() {
       <span class="update-source">${esc(sourceMap[u.source_id] || '更新')}</span>
       <span class="update-title">${esc(u.title)}</span>
       <span class="update-summary">${esc(u.summary)}</span>
-      <span class="update-date">${esc(fmtDate(u.published_at))}</span>
+      <span class="update-dates">
+        <span class="update-date"><em>发布</em>${esc(fmtDate(u.published_at))}</span>
+        <span class="update-date"><em>更新</em>${esc(fmtDateTime(u.fetched_at))}</span>
+      </span>
     </a>`).join('');
 }
 
