@@ -100,6 +100,8 @@ function renderLinks() {
 function openLinkModal(link) {
   const f = $('#linkForm');
   f.reset();
+  // hidden 输入的 .value 会改写 HTML 属性，reset() 清不掉；必须显式清空，否则新增会误走 PUT 覆盖旧导航
+  f.elements.id.value = link ? link.id : '';
   $('#linkModalTitle').textContent = link ? '编辑链接' : '新增链接';
   if (link) {
     for (const k of ['id', 'category', 'name', 'url', 'url_internal', 'icon', 'description', 'sort_order']) {
@@ -156,6 +158,7 @@ function renderSources() {
 function openSourceModal(source) {
   const f = $('#sourceForm');
   f.reset();
+  f.elements.id.value = source ? source.id : '';
   $('#sourceModalTitle').textContent = source ? '编辑数据源' : '新增数据源';
   let cfg = {};
   if (source) {
