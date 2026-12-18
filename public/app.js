@@ -1,0 +1,183 @@
+const $ = (s) => document.querySelector(s);
+let DATA = { settings: {}, links: [], sources: [], updates: [], news: [] };
+// 访问模式：external 用外网链接，internal 优先用内网链接（为空则回退外网）
+let currentMode = localStorage.getItem('navhub-mode') === 'internal' ? 'internal' : 'external';
+
+function esc(s = '') {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function safeUrl(u) {
+  try {
+    const x = new URL(u, location.href);
+    return ['http:', 'https:'].includes(x.protocol) ? x.href : '#';
+  } catch { return '#'; }
+}
+
+function fmtDate(d) {
+  if (!d) return '';
+  return d.length > 10 ? d.slice(0, 10) : d;
+}
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.hidden = true; }, 2500);
+}
+
+// 主题
+function initTheme() {
+  const saved = localStorage.getItem('navhub-theme');
+  const theme = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', theme);
+}
+$('#themeBtn').addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('navhub-theme', next);
+});
+
+// Tab 切换
+document.querySelectorAll('.tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    $('#panel-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// 内外网模式切换（全局开关，记忆到 localStorage）
+function applyModeUI() {
+  document.querySelectorAll('.mode-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === currentMode);
+  });
+}
+document.querySelectorAll('.mode-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentMode = btn.dataset.mode;
+    localStorage.setItem('navhub-mode', currentMode);
+    applyModeUI();
+    renderLinks();
+  });
+});
+applyModeUI();
+
+function matchesQuery(text) {
+  const q = $('#search').value.trim().toLowerCase();
+  return !q || (text || '').toLowerCase().includes(q);
+}
+
+function renderLinks() {
+  const groups = {};
+  let switched = 0;
+  DATA.links.forEach((l) => {
+    if (!matchesQuery(`${l.name} ${l.description} ${l.category} ${l.url} ${l.url_internal || ''}`)) return;
+    (groups[l.category] ||= []).push(l);
+  });
+
+  const isInternal = currentMode === 'internal';
+  const internalCount = DATA.links.filter((l) => l.url_internal).length;
+  switched = DATA.links.filter((l) => isInternal && l.url_internal).length;
+  $('#modeHint').textContent = isInternal
+    ? `已切换到内网链接：${switched} 个站点走内网地址${internalCount < DATA.links.length ? `，其余 ${DATA.links.length - switched} 个仍走外网` : ''}`
+    : '当前使用外网链接';
+
+  const container = $('#linkGroups');
+  const keys = Object.keys(groups);
+  if (!keys.length) {
+    container.innerHTML = `<div class="empty"><div class="empty-icon">◇</div>没有匹配的导航项</div>`;
+    return;
+  }
+  container.innerHTML = keys.map((category) => {
+    const items = groups[category];
+    return `<div class="link-group">
+      <h3>${esc(category)}</h3>
+      <div class="link-grid">
+        ${items.map((l) => {
+          const useInternal = isInternal && !!l.url_internal;
+          const href = useInternal ? l.url_internal : l.url;
+          return `
+          <a class="link-card ${useInternal ? 'internal' : ''}" href="${esc(safeUrl(href))}" target="_blank" rel="noopener">
+            <span class="link-icon">${esc((l.icon || l.name || '?').slice(0, 1).toUpperCase())}</span>
+            <span class="link-info">
+              <span class="link-name">${esc(l.name)}</span>
+              <span class="link-desc">${esc(l.description || '')}</span>
+            </span>
+            ${useInternal ? '<span class="tag-internal">内网</span>' : ''}
+          </a>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderUpdates() {
+  const list = DATA.updates.filter((u) => matchesQuery(`${u.title} ${u.summary}`));
+  const sourceMap = Object.fromEntries(DATA.sources.map((s) => [s.id, s.name]));
+  $('#updateBadge').textContent = DATA.updates.length || '';
+  $('#updateMeta').textContent = `共 ${DATA.updates.length} 条`;
+  const el = $('#updateList');
+  if (!list.length) {
+    el.innerHTML = `<div class="empty"><div class="empty-icon">↻</div>暂无更新记录，可在后台手动抓取一次</div>`;
+    return;
+  }
+  // 单列列表：一条一行
+  el.innerHTML = list.map((u) => `
+    <a class="update-row" href="${esc(safeUrl(u.url))}" target="_blank" rel="noopener">
+      <span class="update-source">${esc(sourceMap[u.source_id] || '更新')}</span>
+      <span class="update-title">${esc(u.title)}</span>
+      <span class="update-summary">${esc(u.summary)}</span>
+      <span class="update-date">${esc(fmtDate(u.published_at))}</span>
+    </a>`).join('');
+}
+
+function renderNews() {
+  const list = DATA.news.filter((n) => matchesQuery(`${n.title} ${n.summary}`));
+  const sourceMap = Object.fromEntries(DATA.sources.map((s) => [s.id, s.name]));
+  $('#newsMeta').textContent = `共 ${DATA.news.length} 条`;
+  const el = $('#newsList');
+  if (!list.length) {
+    el.innerHTML = `<div class="empty"><div class="empty-icon">▤</div>暂无资讯，可在后台添加 RSS 数据源</div>`;
+    return;
+  }
+  el.innerHTML = list.map((n) => `
+    <a class="news-item" href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">
+      <div class="news-title">${esc(n.title)}</div>
+      <div class="news-meta"><span>${esc(sourceMap[n.source_id] || '资讯')}</span><span>${esc(fmtDate(n.published_at))}</span></div>
+      ${n.summary ? `<div class="news-summary">${esc(n.summary)}</div>` : ''}
+    </a>`).join('');
+}
+
+function renderAll() {
+  renderLinks();
+  renderUpdates();
+  renderNews();
+  const times = DATA.sources.map((s) => s.last_fetch_at).filter(Boolean).sort();
+  if (times.length) $('#fetchStatus').textContent = `最近抓取：${times[times.length - 1]}`;
+}
+
+$('#search').addEventListener('input', renderAll);
+
+async function bootstrap() {
+  try {
+    const res = await fetch('/api/bootstrap');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    DATA = data;
+    const s = DATA.settings || {};
+    document.title = s.site_title || '私人导航';
+    $('#siteTitle').textContent = s.site_title || '私人导航';
+    $('#siteDesc').textContent = s.site_desc || '';
+    if (s.announcement) { $('#announcement').textContent = s.announcement; $('#announcement').hidden = false; }
+    renderAll();
+  } catch (e) {
+    toast('加载失败：' + e.message);
+  }
+}
+
+initTheme();
+bootstrap();

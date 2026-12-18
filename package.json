@@ -1,0 +1,15 @@
+{
+  "name": "nav-hub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "私人导航与信息聚合站（Cloudflare Workers + D1）",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "preflight": "node scripts/preflight.js",
+    "deploy:ci": "npm run preflight && wrangler deploy",
+    "dev": "wrangler dev --local"
+  },
+  "devDependencies": {
+    "wrangler": "^4.151.1"
+  }
+}

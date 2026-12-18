@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>后台管理</title>
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+
+<!-- 登录 / 初始化 -->
+<div id="authView" class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-logo">N</div>
+    <h2 id="authTitle">后台登录</h2>
+    <p id="authDesc" class="muted">管理导航、数据源与站点设置</p>
+    <form id="authForm">
+      <input id="authUser" type="text" placeholder="用户名" value="admin" autocomplete="username">
+      <input id="authPass" type="password" placeholder="密码" autocomplete="current-password">
+      <p id="authHint" class="auth-hint" hidden>首次使用：设置管理员账号和密码（密码至少 6 位）</p>
+      <button type="submit" id="authSubmit">登 录</button>
+    </form>
+    <a href="/" class="back-link">← 返回首页</a>
+  </div>
+</div>
+
+<!-- 管理界面 -->
+<div id="adminView" class="admin-app" hidden>
+  <header class="admin-top">
+    <div class="admin-brand"><span class="admin-logo">N</span><strong>NavHub 管理后台</strong></div>
+    <div class="admin-top-actions">
+      <a href="/" target="_blank" class="btn-ghost">查看前台 ↗</a>
+      <button id="logoutBtn" class="btn-ghost">退出登录</button>
+    </div>
+  </header>
+
+  <div class="admin-layout">
+    <aside class="sidebar">
+      <button class="nav-item active" data-view="links"><span>▦</span> 导航管理</button>
+      <button class="nav-item" data-view="sources"><span>⇄</span> 数据源</button>
+      <button class="nav-item" data-view="logs"><span>≡</span> 抓取日志</button>
+      <button class="nav-item" data-view="settings"><span>⚙</span> 站点设置</button>
+    </aside>
+
+    <main class="admin-main">
+      <!-- 导航管理 -->
+      <section id="view-links" class="view active">
+        <div class="view-head">
+          <div><h2>导航管理</h2><p class="muted">管理内外网链接分组、排序与显示</p></div>
+          <button class="btn-primary" onclick="openLinkModal()">+ 新增链接</button>
+        </div>
+        <p class="muted" style="margin:-6px 0 14px">提示：每个站点填一个外网链接（必填）和可选的内网链接。前台用总开关切换；切到内网且未填内网链接时，仍使用外网链接。</p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>名称</th><th>分类</th><th>外网链接</th><th>内网链接</th><th style="width:60px">排序</th><th style="width:70px">状态</th><th style="width:120px">操作</th></tr></thead>
+            <tbody id="linksBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 数据源 -->
+      <section id="view-sources" class="view">
+        <div class="view-head">
+          <div><h2>数据源</h2><p class="muted">配置更新追踪与资讯抓取来源</p></div>
+          <div class="head-actions">
+            <button id="fetchAllBtn" class="btn-ghost">↻ 抓取全部</button>
+            <button class="btn-primary" onclick="openSourceModal()">+ 新增数据源</button>
+          </div>
+        </div>
+        <div class="type-hints">
+          <span><b>爱快</b>：固件更新日志</span>
+          <span><b>群晖</b>：DSM 发行说明</span>
+          <span><b>GitHub</b>：Releases（填 owner/repo）</span>
+          <span><b>RSS</b>：资讯订阅</span>
+          <span><b>通用</b>：URL + 正则</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>名称</th><th>类型</th><th>类别</th><th>配置</th><th>最近抓取</th><th style="width:70px">状态</th><th style="width:150px">操作</th></tr></thead>
+            <tbody id="sourcesBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 日志 -->
+      <section id="view-logs" class="view">
+        <div class="view-head">
+          <div><h2>抓取日志</h2><p class="muted">最近 50 条抓取记录</p></div>
+          <button id="clearLogsBtn" class="btn-ghost danger">清空日志</button>
+        </div>
+        <div id="logsList" class="log-list"></div>
+      </section>
+
+      <!-- 设置 -->
+      <section id="view-settings" class="view">
+        <div class="view-head"><div><h2>站点设置</h2><p class="muted">修改前台展示信息与管理员密码</p></div></div>
+        <div class="settings-grid">
+          <form id="settingsForm" class="settings-card">
+            <h3>基本信息</h3>
+            <label>站点标题<input name="site_title"></label>
+            <label>站点描述<input name="site_desc"></label>
+            <label>公告（留空不显示）<input name="announcement"></label>
+            <label>每栏显示条数<input name="items_per_section" type="number" min="1" max="100"></label>
+            <button type="submit" class="btn-primary">保存设置</button>
+          </form>
+          <form id="passwordForm" class="settings-card">
+            <h3>修改密码</h3>
+            <label>当前密码<input name="current_password" type="password" required></label>
+            <label>新密码（至少 6 位）<input name="new_password" type="password" required></label>
+            <label>确认新密码<input name="confirm_password" type="password" required></label>
+            <button type="submit" class="btn-primary">修改密码</button>
+          </form>
+          <div class="settings-card">
+            <h3>数据管理</h3>
+            <p class="muted">清空后可通过「抓取全部」重新生成数据。</p>
+            <button class="btn-ghost danger" onclick="clearData('updates')">清空更新记录</button>
+            <button class="btn-ghost danger" onclick="clearData('news')">清空资讯记录</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- 链接编辑弹窗 -->
+<div id="linkModal" class="modal" hidden>
+  <div class="modal-card">
+    <h3 id="linkModalTitle">新增链接</h3>
+    <form id="linkForm">
+      <input type="hidden" name="id">
+      <div class="form-row">
+        <label>分类<input name="category" placeholder="如：云服务 / 路由与 NAS" required></label>
+        <label>名称<input name="name" required></label>
+      </div>
+      <label>外网链接（必填）<input name="url" type="url" placeholder="https://…" required></label>
+      <label>内网链接（可选，留空则切到内网时仍用外网链接）<input name="url_internal" type="url" placeholder="http://192.168.1.1:5000"></label>
+      <div class="form-row">
+        <label>图标字符<input name="icon" placeholder="单个字母，留空取名称首字母"></label>
+        <label>排序<input name="sort_order" type="number" value="0"></label>
+      </div>
+      <label>描述<input name="description"></label>
+      <label class="checkbox-label"><input name="enabled" type="checkbox" checked> 启用显示</label>
+      <div class="modal-actions"><button type="button" class="btn-ghost" onclick="closeModal('linkModal')">取消</button><button type="submit" class="btn-primary">保存</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- 数据源编辑弹窗 -->
+<div id="sourceModal" class="modal" hidden>
+  <div class="modal-card">
+    <h3 id="sourceModalTitle">新增数据源</h3>
+    <form id="sourceForm">
+      <input type="hidden" name="id">
+      <label>名称<input name="name" required></label>
+      <div class="form-row">
+        <label>类型<select name="type" id="sourceType">
+          <option value="ikuai">爱快固件更新</option>
+          <option value="synology">群晖 DSM</option>
+          <option value="github">GitHub Releases</option>
+          <option value="rss">RSS 资讯</option>
+          <option value="generic">通用（URL + 正则）</option>
+        </select></label>
+        <label>类别<select name="kind"><option value="update">更新追踪</option><option value="news">热点资讯</option></select></label>
+      </div>
+      <label class="conditional" id="cond-url">URL<input name="url" placeholder="页面或 Feed 地址"></label>
+      <div class="form-row conditional" id="cond-github" hidden>
+        <label>owner<input name="owner" placeholder="如 microsoft"></label>
+        <label>repo<input name="repo" placeholder="如 vscode"></label>
+      </div>
+      <div class="conditional" id="cond-synology" hidden>
+        <div class="form-row">
+          <label>机型（可选）<input name="model" placeholder="如 DS718+，留空取全部"></label>
+          <label>主版本（可选）<input name="dsm_major" placeholder="如 7.3，留空取全部"></label>
+        </div>
+        <label>语言<input name="lang" placeholder="zh-cn" value="zh-cn"></label>
+      </div>
+      <div class="conditional" id="cond-generic" hidden>
+        <label>匹配正则<input name="pattern" placeholder="如 版本[:：]\s*([\d.]+)"></label>
+      </div>
+      <div class="form-row">
+        <label>抓取间隔（小时）<input name="interval_hours" type="number" value="6" min="1"></label>
+        <label>排序<input name="sort_order" type="number" value="0"></label>
+      </div>
+      <label class="checkbox-label"><input name="enabled" type="checkbox" checked> 启用</label>
+      <div class="modal-actions"><button type="button" class="btn-ghost" onclick="closeModal('sourceModal')">取消</button><button type="submit" class="btn-primary">保存</button></div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/admin.js"></script>
+</body>
+</html>

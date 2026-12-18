@@ -1,0 +1,29 @@
+name = "nav-hub"
+main = "src/index.js"
+compatibility_date = "2026-10-19"
+workers_dev = false
+preview_urls = false
+
+# wrangler 自动创建 DNS 记录并签发证书（同管卡站做法）
+routes = [
+  { pattern = "agaj.info", custom_domain = true },
+  { pattern = "www.agaj.info", custom_domain = true },
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nav_hub_db"
+database_id = "f2d95cac-fe96-4f05-8e68-4ecd8d82f19e"
+
+[triggers]
+crons = ["0 */6 * * *"]
+
+# 部署后执行：
+#   npx wrangler secret put SESSION_SECRET
+# （用一个长随机字符串，用于签名登录 Cookie）

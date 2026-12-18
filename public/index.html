@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>私人导航</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">N</div>
+      <div>
+        <h1 id="siteTitle">私人导航</h1>
+        <p id="siteDesc">导航 · 更新追踪 · 热点资讯</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <input id="search" class="search" type="search" placeholder="搜索导航 / 更新 / 资讯…" autocomplete="off">
+      <button id="themeBtn" class="icon-btn" title="切换主题" aria-label="切换主题">◐</button>
+      <a href="/admin" class="icon-btn" title="后台管理" aria-label="后台管理">⚙</a>
+    </div>
+  </header>
+
+  <div id="announcement" class="announcement" hidden></div>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="nav">导航</button>
+    <button class="tab" data-tab="updates">更新追踪 <span id="updateBadge" class="badge"></span></button>
+    <button class="tab" data-tab="news">热点资讯</button>
+  </nav>
+
+  <!-- 导航 -->
+  <section id="panel-nav" class="panel active">
+    <div class="mode-switch">
+      <span class="mode-label">访问模式</span>
+      <div class="mode-toggle" role="group" aria-label="内外网切换">
+        <button class="mode-btn active" data-mode="external">外网</button>
+        <button class="mode-btn" data-mode="internal">内网</button>
+      </div>
+      <span class="mode-hint" id="modeHint"></span>
+    </div>
+    <div id="linkGroups" class="link-groups"></div>
+  </section>
+
+  <!-- 更新追踪 -->
+  <section id="panel-updates" class="panel">
+    <div class="panel-head">
+      <h2>软件更新</h2>
+      <span class="muted" id="updateMeta"></span>
+    </div>
+    <div id="updateList" class="update-list"></div>
+  </section>
+
+  <!-- 资讯 -->
+  <section id="panel-news" class="panel">
+    <div class="panel-head">
+      <h2>热点资讯</h2>
+      <span class="muted" id="newsMeta"></span>
+    </div>
+    <div id="newsList" class="news-list"></div>
+  </section>
+
+  <footer class="footer">
+    <span>NavHub · 数据每 6 小时自动刷新</span>
+    <span id="fetchStatus"></span>
+  </footer>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
