@@ -130,12 +130,12 @@ function renderUpdates() {
     el.innerHTML = `<div class="empty"><div class="empty-icon">↻</div>暂无更新记录，可在后台手动抓取一次</div>`;
     return;
   }
-  // 单列列表：一条一行
+  // 单列列表；有内容时摘要放下方，无内容时不留空行
   el.innerHTML = list.map((u) => `
-    <a class="update-row" href="${esc(safeUrl(u.url))}" target="_blank" rel="noopener">
+    <a class="update-row${u.summary ? '' : ' no-summary'}" href="${esc(safeUrl(u.url))}" target="_blank" rel="noopener">
       <span class="update-source">${esc(sourceMap[u.source_id] || '更新')}</span>
       <span class="update-title">${esc(u.title)}</span>
-      <span class="update-summary">${esc(u.summary)}</span>
+      ${u.summary ? `<span class="update-summary">${esc(u.summary)}</span>` : ''}
       <span class="update-dates">
         <span class="update-date"><em>发布</em>${esc(fmtDate(u.published_at))}</span>
         <span class="update-date"><em>更新</em>${esc(fmtDateTime(u.fetched_at))}</span>

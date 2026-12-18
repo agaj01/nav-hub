@@ -75,23 +75,12 @@ async function fetchText(url, opts = {}) {
 
 // ---------- 爱快固件更新 ----------
 // 下载页含 4.0/3.0/企业版等多组「版本号：x 更新时间：y」，全角冒号。
-// 4.0 没有独立更新日志页，其更新内容在下载页内嵌 modal 里。
+// 4.0 没有独立更新日志页；下载页内嵌 modal 里的是 3.x 旧日志，不能当作 4.0 内容。
 export async function parseIkuai(config) {
   const url = config.url || 'https://www.ikuai8.com/component/download';
   const html = await fetchText(url);
   const text = stripTags(html);
   const items = [];
-
-  // 提取 modal 里的更新内容作为 summary（新增/修复/优化功能）
-  let modalSummary = '';
-  const modal = html.match(/id="new_log"[\s\S]*?<div class="log_list">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>\s*<\/div>/i);
-  if (modal) {
-    modalSummary = stripTags(modal[1])
-      .replace(/新增功能|修复功能|优化功能/g, '')
-      .replace(/\s+/g, ' ')
-      .slice(0, 200)
-      .trim();
-  }
 
   // 版本号 + 紧随其后的更新时间（全/半角冒号兼容）
   const re = /版本号[:：]\s*(iKuai8_[A-Za-z0-9_.-]+)\s*更新时间[:：]\s*(\d{4}-\d{2}-\d{2})/gi;
@@ -103,7 +92,7 @@ export async function parseIkuai(config) {
       title: `爱快 ${version}${is40 ? '（4.0）' : ''}`,
       version,
       url: 'https://www.ikuai8.com/component/download',
-      summary: is40 && modalSummary ? modalSummary : '固件版本更新，详情见官网下载页',
+      summary: is40 ? '' : '固件版本更新，详情见官网下载页',
       published_at: published,
       fingerprint: fingerprint('ikuai:' + version, published),
       _is40: is40,

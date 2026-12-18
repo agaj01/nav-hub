@@ -149,12 +149,14 @@ body {
 .update-dates { grid-area: dates; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
 .update-date { font-size: 11px; color: var(--text-sub); white-space: nowrap; }
 .update-date em { font-style: normal; color: var(--accent); margin-right: 5px; font-size: 10px; }
+.update-row.no-summary { grid-template-areas: "source title dates"; }
 @media (max-width: 640px) {
   .update-row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "source dates" "title title" "summary summary";
     gap: 5px 10px;
   }
+  .update-row.no-summary { grid-template-areas: "source dates" "title title"; }
   .update-dates { flex-direction: row; gap: 10px; margin-left: 0; }
 }
 
