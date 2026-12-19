@@ -8,7 +8,7 @@ export default {
 
     try {
       if (path.startsWith('/api/')) {
-        return await handleApi(request, env, path, url);
+        return await handleApi(request, env, path, url, ctx);
       }
       // 后台入口：显式指向 admin.html（须在静态资源回退之前）
       if (path === '/admin' || path === '/admin/' || path.startsWith('/admin/')) {
@@ -39,7 +39,7 @@ function json(data, status = 200, headers = {}) {
   });
 }
 
-async function handleApi(request, env, path, url) {
+async function handleApi(request, env, path, url, ctx) {
   const method = request.method;
 
   // ---------- 公开：初始化检测 ----------
@@ -108,6 +108,15 @@ async function handleApi(request, env, path, url) {
     if (!Number.isInteger(id) || id <= 0) return json({ error: '参数错误' }, 400);
     await env.DB.prepare('UPDATE links SET clicks = clicks + 1 WHERE id = ? AND enabled = 1').bind(id).run();
     return json({ ok: true });
+  }
+
+  // ---------- 抓取链的一步：由 Worker 自调用，token 鉴权（无需登录 Cookie） ----------
+  if (path === '/api/admin/fetch-job/step' && method === 'GET') {
+    const token = url.searchParams.get('token') || '';
+    const job = await readJob(env);
+    if (!job || job.status !== 'running' || token !== job.token) return json({ error: '无效任务' }, 403);
+    const fresh = await runJobStep(env, ctx, url.origin);
+    return json({ ok: true, done: fresh?.done || 0, total: fresh?.total || 0, status: fresh?.status || 'idle' });
   }
 
   // ---------- 以下均需鉴权 ----------
@@ -184,6 +193,34 @@ async function handleApi(request, env, path, url) {
     return json(result);
   }
 
+  // 启动后台自驱动抓取：只建任务并踢第一步，页面可立即关闭
+  if (path === '/api/admin/fetch-job/start' && method === 'POST') {
+    const { results } = await env.DB.prepare('SELECT id FROM sources WHERE enabled=1 ORDER BY sort_order, id').all();
+    const ids = (results || []).map((r) => r.id);
+    if (!ids.length) return json({ error: '没有启用的数据源' }, 400);
+    const job = {
+      token: randomToken(), total: ids.length, ids, done: 0, ok: 0, err: 0,
+      status: 'running', started_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    };
+    await writeJob(env, job);
+    kickStep(ctx, url.origin, job.token);
+    return json({ ok: true, total: job.total });
+  }
+
+  // 查询抓取任务进度（去掉 token/ids 细节）
+  // 若任务在跑且距上次推进 > 8 秒，顺手同步推进一步：兜底 self-fetch 未触发的环境，
+  // 保证只要后台页面开着（哪怕切到别的标签）就能持续推进到完成。
+  if (path === '/api/admin/fetch-job/status' && method === 'GET') {
+    let job = await readJob(env);
+    if (!job) return json({ status: 'idle' });
+    const stale = !job.updated_at || (Date.now() - new Date(job.updated_at).getTime()) > 8000;
+    if (job.status === 'running' && !job.busy && stale) job = await runJobStep(env, ctx, url.origin);
+    return json({
+      status: job.status, total: job.total, done: job.done, ok: job.ok, err: job.err,
+      started_at: job.started_at, updated_at: job.updated_at, finished_at: job.finished_at || '',
+    });
+  }
+
   // 一键移除错误源：只删除传入 id 中确实处于 error 状态的源，防止误删正常/未抓取源
   if (path === '/api/admin/sources/remove-errors' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
@@ -251,6 +288,72 @@ async function handleApi(request, env, path, url) {
 async function getSetting(env, key) {
   const r = await env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first();
   return r ? r.value : null;
+}
+
+async function setSetting(env, key, value) {
+  await env.DB.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+    .bind(key, String(value)).run();
+}
+
+function randomToken() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- 后台自驱动抓取任务 ----------
+// 前端只调用 start；之后每一步都是独立 Worker 请求，完成后自动触发下一步，
+// 不依赖浏览器页面常开，也不受单次请求时长/子请求上限影响。
+const JOB_KEY = 'fetch_job';
+const JOB_BATCH = 12;
+
+async function readJob(env) {
+  const raw = await getSetting(env, JOB_KEY);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+async function writeJob(env, job) {
+  await setSetting(env, JOB_KEY, JSON.stringify(job));
+}
+
+// 触发链的一步（线上 Worker 自调用；本地 workerd 不触发 self-fetch，靠 status 轮询兜底）
+function kickStep(ctx, origin, token) {
+  try {
+    const u = new URL('/api/admin/fetch-job/step', origin);
+    u.searchParams.set('token', token);
+    ctx.waitUntil(fetch(u.toString(), { method: 'GET' }).then((r) => r.text()).catch(() => {}));
+  } catch {}
+}
+
+// 执行一步：抓一批源，更新进度，未完则触发下一步。
+// busy 是跨请求锁，防止 self-fetch 与 status 轮询同时推进导致重复抓取。
+async function runJobStep(env, ctx, origin) {
+  const job = await readJob(env);
+  if (!job || job.status !== 'running' || job.busy) return job;
+  job.busy = true;
+  await writeJob(env, job);
+  try {
+    const batch = job.ids.slice(job.done, job.done + JOB_BATCH);
+    if (batch.length) {
+      const r = await doFetchAll(env, 'chain', null, batch);
+      job.ok += r.report.filter((x) => x.status === 'ok').length;
+      job.err += r.report.filter((x) => x.status === 'error').length;
+      job.done += batch.length;
+    }
+    job.updated_at = new Date().toISOString();
+    if (job.done >= job.total) {
+      job.status = 'done';
+      job.finished_at = job.updated_at;
+    }
+    job.busy = false;
+    await writeJob(env, job);
+    if (job.status === 'running') kickStep(ctx, origin, job.token);
+  } catch (e) {
+    job.busy = false;
+    job.last_error = String(e.message || e).slice(0, 200);
+    await writeJob(env, job);
+  }
+  return job;
 }
 
 async function allSettings(env) {

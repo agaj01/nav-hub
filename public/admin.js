@@ -66,6 +66,7 @@ async function showAdmin() {
   $('#authView').hidden = true;
   $('#adminView').hidden = false;
   await loadState();
+  resumeJobIfRunning();
 }
 
 // ---------- 数据加载 ----------
@@ -253,55 +254,57 @@ async function fetchOne(id) {
     await loadState();
   } catch (e) { toast(e.message); }
 }
-$('#fetchAllBtn').addEventListener('click', async () => {
+// ---------- 后台自驱动抓取（页面可关闭） ----------
+let jobTimer = null;
+function showJobProgress(s) {
   const btn = $('#fetchAllBtn');
-  // 分批抓取：源多时单次请求会超出 Worker 时长/子请求上限。
-  // 关键：每批独立容错——某批失败只影响该批，重试后仍失败则降级逐个抓，
-  // 绝不让一个批次的异常中断后续所有批次（旧实现把整个循环包在一个 try 里，一失败全停）。
-  const ids = STATE.sources.filter((s) => s.enabled).map((s) => s.id);
-  if (!ids.length) { toast('没有启用的数据源'); return; }
-  const BATCH = 20;
-  btn.disabled = true;
-  let ok = 0, err = 0, done = 0, retried = 0;
-  const progress = () => { btn.textContent = `抓取中 ${done}/${ids.length}`; };
-  progress();
-
-  async function grabBatch(batch) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const r = await api('/api/admin/fetch', 'POST', { ids: batch });
-        ok += r.report.filter((x) => x.status === 'ok').length;
-        err += r.report.filter((x) => x.status === 'error').length;
-        done += r.report.length;
-        return;
-      } catch (e) {
-        if (attempt === 0) { retried++; continue; } // 重试一次
-      }
-    }
-    // 整批请求失败（超时/网络）→ 降级为逐个抓，保证后面的源不被整批跳过
-    for (const id of batch) {
-      try {
-        const r = await api('/api/admin/fetch', 'POST', { ids: [id] });
-        const item = r.report[0];
-        if (item && item.status === 'ok') ok++; else err++;
-      } catch { err++; }
-      done++;
-      progress();
-    }
-  }
-
-  try {
-    for (let i = 0; i < ids.length; i += BATCH) {
-      await grabBatch(ids.slice(i, i + BATCH));
-      progress();
-      await loadState(); // 每批刷新，状态实时可见
-    }
-    toast(`完成 ${done}/${ids.length}：${ok} 成功${err ? ` / ${err} 失败` : ''}${retried ? `（${retried} 批重试过）` : ''}`);
-  } finally {
-    btn.disabled = false;
+  if (s.status === 'running') {
+    btn.textContent = `后台抓取 ${s.done}/${s.total}`;
+  } else {
     btn.textContent = '↻ 抓取全部';
   }
+}
+async function pollJob(announceDone) {
+  try {
+    const s = await api('/api/admin/fetch-job/status');
+    showJobProgress(s);
+    if (s.status === 'done') {
+      if (announceDone && jobTimer) {
+        toast(`抓取完成：${s.ok} 成功${s.err ? ` / ${s.err} 失败` : ''}（共 ${s.total} 个源）`);
+      }
+      return s;
+    }
+    if (s.status === 'idle') return s;
+  } catch {}
+  return null;
+}
+function startPolling(announceDone) {
+  if (jobTimer) clearInterval(jobTimer);
+  jobTimer = setInterval(async () => {
+    const s = await pollJob(announceDone);
+    if (s && s.status !== 'running') { clearInterval(jobTimer); jobTimer = null; loadState(); }
+  }, 2500);
+}
+$('#fetchAllBtn').addEventListener('click', async () => {
+  const btn = $('#fetchAllBtn');
+  btn.disabled = true; btn.textContent = '启动中…';
+  try {
+    const r = await api('/api/admin/fetch-job/start', 'POST', {});
+    btn.textContent = `后台抓取 0/${r.total}`;
+    toast(`已在后台启动抓取（${r.total} 个源），可关闭页面`);
+    startPolling(true);
+  } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = '↻ 抓取全部'; }
 });
+// 回到后台时若仍有任务在跑，自动续显进度并继续轮询
+async function resumeJobIfRunning() {
+  try {
+    const s = await api('/api/admin/fetch-job/status');
+    if (s.status === 'running') {
+      showJobProgress(s);
+      startPolling(true);
+    }
+  } catch {}
+}
 
 // ---------- 一键移除错误源 ----------
 function openRemoveErrorsModal() {
