@@ -109,6 +109,17 @@ button { font-family: inherit; }
 .checkbox-label { display: flex !important; align-items: center; gap: 8px; }
 .checkbox-label input { width: auto; margin: 0; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.btn-primary.danger { background: var(--danger); }
+.err-toolbar { display: flex; gap: 8px; margin-bottom: 10px; }
+.err-list { max-height: 46vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+.err-row { display: flex !important; align-items: flex-start; gap: 10px; padding: 9px 11px; margin: 0 !important; border-bottom: 1px solid var(--border); cursor: pointer; }
+.err-row:last-child { border-bottom: none; }
+.err-row:hover { background: var(--bg); }
+.err-row input[type=checkbox] { width: auto !important; margin: 2px 0 0 !important; flex-shrink: 0; }
+.err-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.err-main b { color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+.err-sub { color: var(--sub); font-size: 12px; overflow-wrap: anywhere; }
+.err-emsg { color: var(--danger); font-size: 11px; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
 
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 8px; font-size: 14px; z-index: 99; }

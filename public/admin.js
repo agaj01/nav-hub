@@ -255,25 +255,91 @@ async function fetchOne(id) {
 }
 $('#fetchAllBtn').addEventListener('click', async () => {
   const btn = $('#fetchAllBtn');
-  // 分批抓取：源多时单次请求会超出 Worker 时长/子请求上限导致后面的源不抓。
-  // 每批 20 个循环调用，前端显示进度，确保每个源都被抓到。
+  // 分批抓取：源多时单次请求会超出 Worker 时长/子请求上限。
+  // 关键：每批独立容错——某批失败只影响该批，重试后仍失败则降级逐个抓，
+  // 绝不让一个批次的异常中断后续所有批次（旧实现把整个循环包在一个 try 里，一失败全停）。
   const ids = STATE.sources.filter((s) => s.enabled).map((s) => s.id);
   if (!ids.length) { toast('没有启用的数据源'); return; }
   const BATCH = 20;
   btn.disabled = true;
-  let ok = 0, err = 0;
+  let ok = 0, err = 0, done = 0, retried = 0;
+  const progress = () => { btn.textContent = `抓取中 ${done}/${ids.length}`; };
+  progress();
+
+  async function grabBatch(batch) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await api('/api/admin/fetch', 'POST', { ids: batch });
+        ok += r.report.filter((x) => x.status === 'ok').length;
+        err += r.report.filter((x) => x.status === 'error').length;
+        done += r.report.length;
+        return;
+      } catch (e) {
+        if (attempt === 0) { retried++; continue; } // 重试一次
+      }
+    }
+    // 整批请求失败（超时/网络）→ 降级为逐个抓，保证后面的源不被整批跳过
+    for (const id of batch) {
+      try {
+        const r = await api('/api/admin/fetch', 'POST', { ids: [id] });
+        const item = r.report[0];
+        if (item && item.status === 'ok') ok++; else err++;
+      } catch { err++; }
+      done++;
+      progress();
+    }
+  }
+
   try {
     for (let i = 0; i < ids.length; i += BATCH) {
-      btn.textContent = `抓取中 ${Math.min(i + BATCH, ids.length)}/${ids.length}`;
-      const r = await api('/api/admin/fetch', 'POST', { ids: ids.slice(i, i + BATCH) });
-      ok += r.report.filter((x) => x.status === 'ok').length;
-      err += r.report.filter((x) => x.status === 'error').length;
+      await grabBatch(ids.slice(i, i + BATCH));
+      progress();
       await loadState(); // 每批刷新，状态实时可见
     }
-    toast(`完成：${ok} 成功${err ? ` / ${err} 失败` : ''}（共 ${ids.length} 个源）`);
-  } catch (e) { toast('抓取中断：' + e.message); }
-  finally { btn.disabled = false; btn.textContent = '↻ 抓取全部'; }
+    toast(`完成 ${done}/${ids.length}：${ok} 成功${err ? ` / ${err} 失败` : ''}${retried ? `（${retried} 批重试过）` : ''}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '↻ 抓取全部';
+  }
 });
+
+// ---------- 一键移除错误源 ----------
+function openRemoveErrorsModal() {
+  const errs = STATE.sources.filter((s) => s.last_status === 'error');
+  const list = $('#removeErrorsList');
+  if (!errs.length) {
+    list.innerHTML = '<div class="log-empty">当前没有抓取失败的数据源。</div>';
+    $('#removeErrorsConfirm').disabled = true;
+  } else {
+    list.innerHTML = errs.map((s) => {
+      let cfg = {}; try { cfg = JSON.parse(s.config || '{}'); } catch {}
+      const detail = cfg.url || (cfg.owner ? `${cfg.owner}/${cfg.repo}` : s.type);
+      const emsg = (s.last_error || '').slice(0, 120);
+      return `<label class="err-row">
+        <input type="checkbox" class="err-check" value="${s.id}" checked>
+        <span class="err-main"><b>${esc(s.name)}</b><span class="err-sub">${esc(s.type)} · ${esc(detail)}</span>${emsg ? `<span class="err-emsg" title="${esc(s.last_error||'')}">${esc(emsg)}</span>` : ''}</span>
+      </label>`;
+    }).join('');
+    $('#removeErrorsConfirm').disabled = false;
+  }
+  $('#removeErrorsCount').textContent = errs.length;
+  $('#removeErrorsModal').hidden = false;
+}
+function toggleAllErrors(checked) {
+  $$('.err-check').forEach((c) => { c.checked = checked; });
+}
+async function removeErrors() {
+  const ids = $$('.err-check:checked').map((c) => Number(c.value));
+  if (!ids.length) { toast('未选择任何数据源'); return; }
+  const btn = $('#removeErrorsConfirm'); btn.disabled = true; btn.textContent = '移除中…';
+  try {
+    const r = await api('/api/admin/sources/remove-errors', 'POST', { ids });
+    closeModal('removeErrorsModal');
+    await loadState();
+    toast(`已移除 ${r.removed} 个错误源`);
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = '确认移除'; }
+}
 
 async function delItem(table, id) {
   if (!confirm('确定删除？此操作不可撤销。')) return;

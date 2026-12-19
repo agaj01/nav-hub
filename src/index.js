@@ -184,6 +184,23 @@ async function handleApi(request, env, path, url) {
     return json(result);
   }
 
+  // 一键移除错误源：只删除传入 id 中确实处于 error 状态的源，防止误删正常/未抓取源
+  if (path === '/api/admin/sources/remove-errors' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const ids = Array.isArray(body.ids)
+      ? [...new Set(body.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+    if (!ids.length) return json({ removed: 0 });
+    const ph = ids.map(() => '?').join(',');
+    const { results } = await env.DB.prepare(
+      `SELECT id FROM sources WHERE last_status='error' AND id IN (${ph})`
+    ).bind(...ids).all();
+    const finalIds = (results || []).map((r) => r.id);
+    if (!finalIds.length) return json({ removed: 0 });
+    const ph2 = finalIds.map(() => '?').join(',');
+    const res = await env.DB.prepare(`DELETE FROM sources WHERE id IN (${ph2})`).bind(...finalIds).run();
+    return json({ removed: res.meta?.changes || 0, ids: finalIds });
+  }
+
   // OPML 导出：现有 RSS 源生成订阅文件
   if (path === '/api/admin/opml/export' && method === 'GET') {
     const { results } = await env.DB.prepare("SELECT name, config, sort_order FROM sources WHERE type='rss' ORDER BY sort_order, id").all();

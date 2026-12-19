@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>后台管理</title>
-<link rel="stylesheet" href="/admin.css?v=20261219d">
+<link rel="stylesheet" href="/admin.css?v=20261219e">
 </head>
 <body>
 
@@ -64,6 +64,7 @@
           <div><h2>数据源</h2><p class="muted">配置更新追踪与资讯抓取来源</p></div>
           <div class="head-actions">
             <button id="fetchAllBtn" class="btn-ghost">↻ 抓取全部</button>
+            <button class="btn-ghost danger" onclick="openRemoveErrorsModal()">✕ 移除错误源</button>
             <button class="btn-ghost" onclick="openOpmlModal()">⇩ 导入 OPML</button>
             <button class="btn-ghost" onclick="exportOpml()">⇧ 导出 OPML</button>
             <button class="btn-primary" onclick="openSourceModal()">+ 新增数据源</button>
@@ -201,7 +202,21 @@
   </div>
 </div>
 
+<!-- 移除错误源弹窗 -->
+<div id="removeErrorsModal" class="modal" hidden>
+  <div class="modal-card">
+    <h3>移除错误源</h3>
+    <p class="muted" style="margin:-10px 0 12px">以下 <b id="removeErrorsCount">0</b> 个数据源最近一次抓取失败。默认全部移除，可取消勾选以保留部分源；后端只会删除仍处于失败状态的源。</p>
+    <div class="err-toolbar">
+      <button type="button" class="btn-mini" onclick="toggleAllErrors(true)">全选</button>
+      <button type="button" class="btn-mini" onclick="toggleAllErrors(false)">全不选</button>
+    </div>
+    <div id="removeErrorsList" class="err-list"></div>
+    <div class="modal-actions"><button type="button" class="btn-ghost" onclick="closeModal('removeErrorsModal')">取消</button><button type="button" class="btn-primary danger" id="removeErrorsConfirm" onclick="removeErrors()">确认移除</button></div>
+  </div>
+</div>
+
 <div id="toast" class="toast" hidden></div>
-<script src="/admin.js?v=20261219d"></script>
+<script src="/admin.js?v=20261219e"></script>
 </body>
 </html>
