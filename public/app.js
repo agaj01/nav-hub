@@ -179,10 +179,32 @@ function renderNews() {
     </a>`).join('');
 }
 
+function renderOil() {
+  const d = DATA.oil;
+  const el = $('#oilCard');
+  if (!d) {
+    $('#oilMeta').textContent = '';
+    el.innerHTML = `<div class="empty"><div class="empty-icon">◷</div>暂无油价预测数据，可在后台抓取一次</div>`;
+    return;
+  }
+  $('#oilMeta').textContent = d.fetched_at ? `抓取于 ${d.fetched_at}` : '';
+  const fields = [
+    ['原油变化率', d.change_rate, String(d.change_rate || '').startsWith('-') ? 'down' : 'up'],
+    ['下轮油价预测', d.prediction, d.direction],
+    ['工作日', d.workday, ''],
+    ['当前计算日', d.calc_date, ''],
+    ['下次调价日', d.next_adjust_date, ''],
+  ];
+  el.innerHTML = `<div class="oil-wrap"><div class="oil-grid">${fields.map(([label, value, dir]) => `
+    <div class="oil-cell"><span class="oil-label">${esc(label)}</span><strong class="oil-value ${esc(dir)}">${esc(value || '—')}</strong></div>`).join('')}</div>
+    <div class="oil-foot">数据来源：<a href="${esc(safeUrl(d.source_url))}" target="_blank" rel="noopener">团友网 · 今日油价</a></div></div>`;
+}
+
 function renderAll() {
   renderLinks();
   renderUpdates();
   renderNews();
+  renderOil();
   const times = DATA.sources.map((s) => s.last_fetch_at).filter(Boolean).sort();
   if (times.length) $('#fetchStatus').textContent = `最近抓取：${times[times.length - 1]}`;
 }

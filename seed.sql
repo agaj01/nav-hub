@@ -28,6 +28,13 @@ SELECT 'GitHub Releases 示例', 'github', 'update',
   0, 30, 6
 WHERE NOT EXISTS (SELECT 1 FROM sources WHERE name='GitHub Releases 示例');
 
+-- 油价预测（团友网，单例快照）
+INSERT INTO sources (name, type, kind, config, enabled, sort_order, interval_hours)
+SELECT '油价预测（团友网）', 'oil', 'update',
+  '{"url":"https://www.tuanyou.net/youjia/"}',
+  1, 15, 6
+WHERE NOT EXISTS (SELECT 1 FROM sources WHERE name='油价预测（团友网）');
+
 -- 资讯源：均为实测可解析的 RSS/Atom（2026-12-18 验证有 item/entry）
 INSERT INTO sources (name, type, kind, config, enabled, sort_order, interval_hours)
 SELECT 'IT之家', 'rss', 'news', '{"url":"https://www.ithome.com/rss/"}', 1, 40, 3

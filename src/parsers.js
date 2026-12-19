@@ -271,6 +271,38 @@ export async function parseGeneric(config) {
   return dedupe(items).slice(0, 20);
 }
 
+// ---------- 油价预测（团友网）----------
+// 页面 https://www.tuanyou.net/youjia/ 的 .biao1 表含原油变化率/下轮油价预测/工作日/当前计算日，
+// .xiaci 含下次调价日期。返回单条对象，由 index.js 写入 oil_forecast。
+export async function parseOil(config) {
+  const url = config.url || 'https://www.tuanyou.net/youjia/';
+  const html = await fetchText(url);
+  const block = html.match(/<div[^>]*class="biao1"[^>]*>[\s\S]*?<table[\s\S]*?<\/table>/i);
+  if (!block) throw new Error('团友网未找到油价预测表');
+  const cellsOf = (row) => [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => stripTags(m[1]));
+  const rows = [...block[0].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => cellsOf(m[1]));
+  const data = rows.find((c) => /^[+-]?\d+(?:\.\d+)?%$/.test(c[0] || ''));
+  if (!data || data.length < 4) throw new Error('团友网油价预测表结构变化');
+
+  const [changeRate, prediction, workday, calcRaw] = data;
+  const next = html.match(/下次调价[:：]\s*(\d{4})-(\d{1,2})-(\d{1,2})/);
+  const calc = calcRaw.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
+  const pad = (n) => String(n).padStart(2, '0');
+  const calcDate = calc ? `${calc[1]}-${pad(calc[2])}-${pad(calc[3])}` : '';
+  const nextAdjustDate = next ? `${next[1]}-${pad(next[2])}-${pad(next[3])}` : '';
+  if (!changeRate || !prediction || !calcDate || !nextAdjustDate) throw new Error('团友网油价字段解析失败');
+
+  return {
+    change_rate: changeRate,
+    prediction,
+    direction: /^涨/.test(prediction) ? 'up' : /^降/.test(prediction) ? 'down' : 'flat',
+    workday,
+    calc_date: calcDate,
+    next_adjust_date: nextAdjustDate,
+    source_url: url,
+  };
+}
+
 function dedupe(items) {
   const seen = new Set();
   return items.filter((it) => {
@@ -286,6 +318,7 @@ export const PARSERS = {
   github: parseGithub,
   rss: parseRss,
   generic: parseGeneric,
+  oil: parseOil,
 };
 
 export async function runParser(type, config) {

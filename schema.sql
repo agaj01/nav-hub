@@ -78,6 +78,20 @@ CREATE TABLE IF NOT EXISTS admins (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
+-- 油价预测快照（单例，每次抓取覆盖）
+CREATE TABLE IF NOT EXISTS oil_forecast (
+  id INTEGER PRIMARY KEY CHECK (id=1),
+  change_rate TEXT DEFAULT '',
+  prediction TEXT DEFAULT '',
+  direction TEXT DEFAULT '',      -- up | down | flat
+  workday TEXT DEFAULT '',
+  calc_date TEXT DEFAULT '',
+  next_adjust_date TEXT DEFAULT '',
+  source_url TEXT DEFAULT '',
+  source_id INTEGER,
+  fetched_at TEXT
+);
+
 -- 抓取日志
 CREATE TABLE IF NOT EXISTS fetch_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

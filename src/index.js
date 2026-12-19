@@ -82,13 +82,14 @@ async function handleApi(request, env, path, url) {
 
   // ---------- 公开只读 API ----------
   if (method === 'GET' && path === '/api/bootstrap') {
-    const [settings, links, sources, updates, news] = await Promise.all([
+    const [settings, links, sources, updates, news, oil] = await Promise.all([
       allSettings(env),
       env.DB.prepare('SELECT * FROM links WHERE enabled=1 ORDER BY clicks DESC, sort_order, id').all(),
       env.DB.prepare('SELECT id,name,type,kind FROM sources WHERE enabled=1 ORDER BY sort_order').all(),
       // 每个数据源只取一条：抓取时由解析器排序决定 is_latest（爱快 4.0 优先、群晖按日期最新）
       env.DB.prepare('SELECT * FROM updates WHERE is_latest=1 ORDER BY published_at DESC').all(),
       env.DB.prepare('SELECT * FROM news ORDER BY fetched_at DESC LIMIT 60').all(),
+      env.DB.prepare('SELECT * FROM oil_forecast WHERE id=1').all(),
     ]);
     return json({
       settings,
@@ -96,6 +97,7 @@ async function handleApi(request, env, path, url) {
       sources: sources.results || [],
       updates: updates.results || [],
       news: news.results || [],
+      oil: (oil.results || [])[0] || null,
     });
   }
 
@@ -217,22 +219,36 @@ async function doFetchAll(env, trigger = 'manual', onlyId = null) {
     let config = {};
     try { config = JSON.parse(src.config || '{}'); } catch { config = {}; }
     try {
-      const items = await runParser(src.type, config);
-      const table = src.kind === 'news' ? 'news' : 'updates';
-      const ins = env.DB.prepare(
-        `INSERT OR IGNORE INTO ${table} (source_id,title,version,url,summary,published_at,fingerprint) VALUES (?,?,?,?,?,?,?)`
-      );
       let inserted = 0;
-      for (const it of items) {
-        const r = await ins.bind(src.id, it.title, it.version || '', it.url || '', it.summary || '', it.published_at || '', it.fingerprint).run();
-        inserted += r.meta?.changes || 0;
-      }
-      // 标记"最新一条"：解析器已把首选项排在第一位（爱快 4.0 优先、群晖按日期最新）
-      if (table === 'updates' && items.length) {
-        await env.DB.prepare('UPDATE updates SET is_latest=0 WHERE source_id=?').bind(src.id).run();
-        const first = items[0];
-        await env.DB.prepare('UPDATE updates SET is_latest=1 WHERE source_id=? AND fingerprint=?')
-          .bind(src.id, first.fingerprint).run();
+      if (src.type === 'oil') {
+        // 油价预测是单例快照，直接覆盖 oil_forecast 第 1 行
+        const d = await runParser(src.type, config);
+        await env.DB.prepare(
+          `INSERT INTO oil_forecast (id,change_rate,prediction,direction,workday,calc_date,next_adjust_date,source_url,source_id,fetched_at)
+           VALUES (1,?,?,?,?,?,?,?,?,datetime('now'))
+           ON CONFLICT(id) DO UPDATE SET change_rate=excluded.change_rate, prediction=excluded.prediction,
+             direction=excluded.direction, workday=excluded.workday, calc_date=excluded.calc_date,
+             next_adjust_date=excluded.next_adjust_date, source_url=excluded.source_url,
+             source_id=excluded.source_id, fetched_at=datetime('now')`
+        ).bind(d.change_rate, d.prediction, d.direction, d.workday, d.calc_date, d.next_adjust_date, d.source_url, src.id).run();
+        inserted = 1;
+      } else {
+        const items = await runParser(src.type, config);
+        const table = src.kind === 'news' ? 'news' : 'updates';
+        const ins = env.DB.prepare(
+          `INSERT OR IGNORE INTO ${table} (source_id,title,version,url,summary,published_at,fingerprint) VALUES (?,?,?,?,?,?,?)`
+        );
+        for (const it of items) {
+          const r = await ins.bind(src.id, it.title, it.version || '', it.url || '', it.summary || '', it.published_at || '', it.fingerprint).run();
+          inserted += r.meta?.changes || 0;
+        }
+        // 标记"最新一条"：解析器已把首选项排在第一位（爱快 4.0 优先、群晖按日期最新）
+        if (table === 'updates' && items.length) {
+          await env.DB.prepare('UPDATE updates SET is_latest=0 WHERE source_id=?').bind(src.id).run();
+          const first = items[0];
+          await env.DB.prepare('UPDATE updates SET is_latest=1 WHERE source_id=? AND fingerprint=?')
+            .bind(src.id, first.fingerprint).run();
+        }
       }
       await env.DB.prepare('UPDATE sources SET last_fetch_at=datetime("now"), last_status=?, last_error=? WHERE id=?')
         .bind('ok', '', src.id).run();

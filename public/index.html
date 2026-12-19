@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>私人导航</title>
-<link rel="stylesheet" href="/style.css?v=20261219b">
+<link rel="stylesheet" href="/style.css?v=20261219c">
 </head>
 <body>
 <div class="app">
@@ -29,6 +29,7 @@
     <button class="tab active" data-tab="nav">导航</button>
     <button class="tab" data-tab="updates">更新追踪 <span id="updateBadge" class="badge"></span></button>
     <button class="tab" data-tab="news">热点资讯</button>
+    <button class="tab" data-tab="oil">油价预测</button>
   </nav>
 
   <!-- 导航 -->
@@ -62,12 +63,21 @@
     <div id="newsList" class="news-list"></div>
   </section>
 
+  <!-- 油价预测 -->
+  <section id="panel-oil" class="panel">
+    <div class="panel-head">
+      <h2>油价预测</h2>
+      <span class="muted" id="oilMeta"></span>
+    </div>
+    <div id="oilCard"></div>
+  </section>
+
   <footer class="footer">
     <span>NavHub · 数据每 6 小时自动刷新</span>
     <span id="fetchStatus"></span>
   </footer>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=20261219a"></script>
+<script src="/app.js?v=20261219c"></script>
 </body>
 </html>
