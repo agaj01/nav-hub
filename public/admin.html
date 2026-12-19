@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>后台管理</title>
-<link rel="stylesheet" href="/admin.css?v=20261218f">
+<link rel="stylesheet" href="/admin.css?v=20261218g">
 </head>
 <body>
 
@@ -64,6 +64,8 @@
           <div><h2>数据源</h2><p class="muted">配置更新追踪与资讯抓取来源</p></div>
           <div class="head-actions">
             <button id="fetchAllBtn" class="btn-ghost">↻ 抓取全部</button>
+            <button class="btn-ghost" onclick="openOpmlModal()">⇩ 导入 OPML</button>
+            <button class="btn-ghost" onclick="exportOpml()">⇧ 导出 OPML</button>
             <button class="btn-primary" onclick="openSourceModal()">+ 新增数据源</button>
           </div>
         </div>
@@ -188,7 +190,18 @@
   </div>
 </div>
 
+<!-- OPML 导入弹窗 -->
+<div id="opmlModal" class="modal" hidden>
+  <div class="modal-card">
+    <h3>导入 OPML 订阅</h3>
+    <p class="muted" style="margin:-10px 0 14px">选择 .opml 文件，或直接粘贴 OPML 内容。会按 Feed 地址自动去重，仅导入 RSS 订阅，类型为资讯。</p>
+    <label>选择文件<input id="opmlFile" type="file" accept=".opml,.xml,text/xml,application/xml"></label>
+    <label>或粘贴 OPML 内容<textarea id="opmlText" rows="10" placeholder="&lt;?xml version=&quot;1.0&quot;?&gt;&#10;&lt;opml version=&quot;2.0&quot;&gt;…"></textarea></label>
+    <div class="modal-actions"><button type="button" class="btn-ghost" onclick="closeModal('opmlModal')">取消</button><button type="button" class="btn-primary" id="opmlImportBtn" onclick="importOpml()">导入</button></div>
+  </div>
+</div>
+
 <div id="toast" class="toast" hidden></div>
-<script src="/admin.js?v=20261218f"></script>
+<script src="/admin.js?v=20261218g"></script>
 </body>
 </html>

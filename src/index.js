@@ -183,6 +183,42 @@ async function handleApi(request, env, path, url) {
     return json(result);
   }
 
+  // OPML 导出：现有 RSS 源生成订阅文件
+  if (path === '/api/admin/opml/export' && method === 'GET') {
+    const { results } = await env.DB.prepare("SELECT name, config, sort_order FROM sources WHERE type='rss' ORDER BY sort_order, id").all();
+    const xml = buildOpml(results || []);
+    return new Response(xml, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Content-Disposition': 'attachment; filename="navhub.opml"', 'Cache-Control': 'no-store' } });
+  }
+
+  // OPML 导入：解析 outline，按 URL 去重后批量建 RSS 源
+  if (path === '/api/admin/opml/import' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const xml = String(body.xml || '');
+    if (!xml.trim()) return json({ error: 'OPML 内容为空' }, 400);
+    const items = parseOpml(xml);
+    if (!items.length) return json({ error: '未解析到有效的 RSS 订阅（需要 outline 的 xmlUrl 属性）' }, 400);
+
+    const existing = await env.DB.prepare("SELECT config FROM sources WHERE type='rss'").all();
+    const seen = new Set();
+    for (const row of existing.results || []) {
+      try { const c = JSON.parse(row.config || '{}'); if (c.url) seen.add(c.url.trim()); } catch {}
+    }
+    const maxSort = await env.DB.prepare('SELECT COALESCE(MAX(sort_order),0) AS m FROM sources').first();
+    let sortOrder = (maxSort?.m || 0);
+    const stmt = env.DB.prepare("INSERT INTO sources (name,type,kind,config,enabled,sort_order,interval_hours) VALUES (?,'rss','news',?,1,?,6)");
+    let added = 0, skipped = 0, duplicate = 0;
+    const names = [];
+    for (const it of items) {
+      const url = it.url.trim();
+      if (seen.has(url)) { skipped++; continue; }
+      seen.add(url);
+      sortOrder += 1;
+      await stmt.bind(it.name, JSON.stringify({ url }), sortOrder).run();
+      added++; names.push(it.name);
+    }
+    return json({ total: items.length, added, skipped, existing: existing.results?.length || 0, names });
+  }
+
   if (path === '/api/admin/clear' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
     const table = ['updates', 'news', 'fetch_logs'].includes(body.table) ? body.table : null;
@@ -204,6 +240,41 @@ async function allSettings(env) {
   const out = {};
   for (const r of results || []) out[r.key] = r.value;
   return out;
+}
+
+// ---------- OPML ----------
+function decodeXml(s = '') {
+  return String(s)
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&');
+}
+function xmlAttr(tag, name) {
+  const m = tag.match(new RegExp('\\b' + name + '\\s*=\\s*("([^"]*)"|\'([^\']*)\')', 'i'));
+  return m ? decodeXml(m[2] !== undefined ? m[2] : m[3]) : '';
+}
+function parseOpml(xml = '') {
+  const found = [];
+  const re = /<outline\b([^>]*)>/gi;
+  let m;
+  while ((m = re.exec(xml))) {
+    const url = xmlAttr(m[1], 'xmlUrl');
+    if (!/^https?:\/\//i.test(url)) continue; // 忽略分组 outline 与无效地址
+    const name = xmlAttr(m[1], 'title') || xmlAttr(m[1], 'text') || url;
+    found.push({ name, url });
+  }
+  return found;
+}
+function escXml(s = '') {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+function buildOpml(sources = []) {
+  const outlines = sources.map((s) => {
+    let cfg = {}; try { cfg = JSON.parse(s.config || '{}'); } catch {}
+    if (!cfg.url) return '';
+    return `    <outline type="rss" text="${escXml(s.name)}" title="${escXml(s.name)}" xmlUrl="${escXml(cfg.url)}" htmlUrl="${escXml(cfg.url)}" />`;
+  }).filter(Boolean).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head>\n    <title>NavHub 资讯订阅</title>\n  </head>\n  <body>\n${outlines}\n  </body>\n</opml>\n`;
 }
 
 // ---------- 抓取所有启用的源 ----------

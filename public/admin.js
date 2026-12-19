@@ -203,6 +203,47 @@ $('#sourceForm').addEventListener('submit', async (e) => {
   } catch (err) { toast(err.message); }
 });
 
+// ---------- OPML 导入 / 导出 ----------
+function openOpmlModal() {
+  $('#opmlFile').value = '';
+  $('#opmlText').value = '';
+  $('#opmlModal').hidden = false;
+}
+$('#opmlFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    $('#opmlText').value = text;
+    toast(`已读取 ${file.name}`);
+  } catch (err) { toast('读取文件失败：' + err.message); }
+});
+async function importOpml() {
+  const xml = $('#opmlText').value.trim();
+  if (!xml) { toast('请选择文件或粘贴 OPML 内容'); return; }
+  const btn = $('#opmlImportBtn'); btn.disabled = true; btn.textContent = '导入中…';
+  try {
+    const r = await api('/api/admin/opml/import', 'POST', { xml });
+    closeModal('opmlModal');
+    await loadState();
+    toast(`导入完成：新增 ${r.added} 个，重复跳过 ${r.skipped} 个`);
+  } catch (err) { toast(err.message); }
+  finally { btn.disabled = false; btn.textContent = '导入'; }
+}
+async function exportOpml() {
+  try {
+    const res = await fetch('/api/admin/opml/export');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'navhub.opml';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('OPML 已导出');
+  } catch (err) { toast('导出失败：' + err.message); }
+}
+
 async function fetchOne(id) {
   toast('正在抓取…');
   try {
