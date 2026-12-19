@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>私人导航</title>
-<link rel="stylesheet" href="/style.css?v=20261219c">
+<link rel="stylesheet" href="/style.css?v=20261220b">
 </head>
 <body>
 <div class="app">
@@ -13,11 +13,11 @@
       <div class="brand-mark">N</div>
       <div>
         <h1 id="siteTitle">私人导航</h1>
-        <p id="siteDesc">导航 · 更新追踪 · 热点资讯</p>
+        <p id="siteDesc">导航 · 更新追踪 · 油价预测</p>
       </div>
     </div>
     <div class="topbar-actions">
-      <input id="search" class="search" type="search" placeholder="搜索导航 / 更新 / 资讯…" autocomplete="off">
+      <input id="search" class="search" type="search" placeholder="搜索导航 / 更新…" autocomplete="off">
       <button id="themeBtn" class="icon-btn" title="切换主题" aria-label="切换主题">◐</button>
       <a href="/admin" class="icon-btn" title="后台管理" aria-label="后台管理">⚙</a>
     </div>
@@ -28,7 +28,6 @@
   <nav class="tabs">
     <button class="tab active" data-tab="nav">导航</button>
     <button class="tab" data-tab="updates">更新追踪 <span id="updateBadge" class="badge"></span></button>
-    <button class="tab" data-tab="news">热点资讯</button>
     <button class="tab" data-tab="oil">油价预测</button>
   </nav>
 
@@ -54,15 +53,6 @@
     <div id="updateList" class="update-list"></div>
   </section>
 
-  <!-- 资讯 -->
-  <section id="panel-news" class="panel">
-    <div class="panel-head">
-      <h2>热点资讯</h2>
-      <span class="muted" id="newsMeta"></span>
-    </div>
-    <div id="newsList" class="news-list"></div>
-  </section>
-
   <!-- 油价预测 -->
   <section id="panel-oil" class="panel">
     <div class="panel-head">
@@ -78,6 +68,6 @@
   </footer>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=20261219c"></script>
+<script src="/app.js?v=20261220b"></script>
 </body>
 </html>

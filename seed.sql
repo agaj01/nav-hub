@@ -2,7 +2,7 @@
 
 INSERT OR IGNORE INTO settings (key, value) VALUES
   ('site_title', '私人导航'),
-  ('site_desc', '导航 · 更新追踪 · 热点资讯'),
+  ('site_desc', '导航 · 更新追踪 · 油价预测'),
   ('announcement', ''),
   ('items_per_section', '12'),
   ('session_days', '7');
@@ -34,26 +34,6 @@ SELECT '油价预测（团友网）', 'oil', 'update',
   '{"url":"https://www.tuanyou.net/youjia/"}',
   1, 15, 6
 WHERE NOT EXISTS (SELECT 1 FROM sources WHERE name='油价预测（团友网）');
-
--- 资讯源：均为实测可解析的 RSS/Atom（2026-12-18 验证有 item/entry）
-INSERT INTO sources (name, type, kind, config, enabled, sort_order, interval_hours)
-SELECT 'IT之家', 'rss', 'news', '{"url":"https://www.ithome.com/rss/"}', 1, 40, 3
-WHERE NOT EXISTS (SELECT 1 FROM sources WHERE name='IT之家');
-INSERT INTO sources (name, type, kind, config, enabled, sort_order, interval_hours)
-SELECT 'Solidot', 'rss', 'news', '{"url":"https://www.solidot.org/index.rss"}', 1, 41, 3
-WHERE NOT EXISTS (SELECT 1 FROM sources WHERE name='Solidot');
-INSERT INTO sources (name, type, kind, config, enabled, sort_order, interval_hours)
-SELECT 'InfoQ 中文', 'rss', 'news', '{"url":"https://www.infoq.cn/feed"}', 1, 42, 3
-WHERE NOT EXISTS (SELECT 1 FROM sources WHERE name='InfoQ 中文');
-INSERT INTO sources (name, type, kind, config, enabled, sort_order, interval_hours)
-SELECT '开源中国', 'rss', 'news', '{"url":"https://www.oschina.net/news/rss"}', 1, 43, 3
-WHERE NOT EXISTS (SELECT 1 FROM sources WHERE name='开源中国');
-INSERT INTO sources (name, type, kind, config, enabled, sort_order, interval_hours)
-SELECT '阮一峰周刊', 'rss', 'news', '{"url":"https://github.com/ruanyf/weekly/commits/master.atom"}', 0, 44, 24
-WHERE NOT EXISTS (SELECT 1 FROM sources WHERE name='阮一峰周刊');
-INSERT INTO sources (name, type, kind, config, enabled, sort_order, interval_hours)
-SELECT '少数派', 'rss', 'news', '{"url":"https://sspai.com/feed"}', 0, 45, 3
-WHERE NOT EXISTS (SELECT 1 FROM sources WHERE name='少数派');
 
 -- 示例导航：一站双链（外网必填，内网可选）
 -- 同一个站点：外网用公网域名，内网用局域网地址；切到内网时按 url_internal 跳转，为空则回退外网链接

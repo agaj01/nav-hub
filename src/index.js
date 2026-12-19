@@ -82,13 +82,12 @@ async function handleApi(request, env, path, url, ctx) {
 
   // ---------- 公开只读 API ----------
   if (method === 'GET' && path === '/api/bootstrap') {
-    const [settings, links, sources, updates, news, oil] = await Promise.all([
+    const [settings, links, sources, updates, oil] = await Promise.all([
       allSettings(env),
       env.DB.prepare('SELECT * FROM links WHERE enabled=1 ORDER BY clicks DESC, sort_order, id').all(),
-      env.DB.prepare('SELECT id,name,type,kind FROM sources WHERE enabled=1 ORDER BY sort_order').all(),
+      env.DB.prepare("SELECT id,name,type,kind FROM sources WHERE enabled=1 AND type!='rss' AND kind!='news' ORDER BY sort_order").all(),
       // 每个数据源只取一条：抓取时由解析器排序决定 is_latest（爱快 4.0 优先、群晖按日期最新）
       env.DB.prepare('SELECT * FROM updates WHERE is_latest=1 ORDER BY published_at DESC').all(),
-      env.DB.prepare('SELECT * FROM news ORDER BY fetched_at DESC LIMIT 60').all(),
       env.DB.prepare('SELECT * FROM oil_forecast WHERE id=1').all(),
     ]);
     return json({
@@ -96,7 +95,6 @@ async function handleApi(request, env, path, url, ctx) {
       links: links.results || [],
       sources: sources.results || [],
       updates: updates.results || [],
-      news: news.results || [],
       oil: (oil.results || [])[0] || null,
     });
   }
@@ -127,7 +125,7 @@ async function handleApi(request, env, path, url, ctx) {
     const [settings, links, sources, logs, admins] = await Promise.all([
       allSettings(env),
       env.DB.prepare('SELECT * FROM links ORDER BY sort_order, id').all(),
-      env.DB.prepare('SELECT * FROM sources ORDER BY sort_order, id').all(),
+      env.DB.prepare("SELECT * FROM sources WHERE type!='rss' AND kind!='news' ORDER BY sort_order, id").all(),
       env.DB.prepare('SELECT * FROM fetch_logs ORDER BY id DESC LIMIT 50').all(),
       env.DB.prepare('SELECT id, username, created_at FROM admins').all(),
     ]);
@@ -195,7 +193,7 @@ async function handleApi(request, env, path, url, ctx) {
 
   // 启动后台自驱动抓取：只建任务并踢第一步，页面可立即关闭
   if (path === '/api/admin/fetch-job/start' && method === 'POST') {
-    const { results } = await env.DB.prepare('SELECT id FROM sources WHERE enabled=1 ORDER BY sort_order, id').all();
+    const { results } = await env.DB.prepare("SELECT id FROM sources WHERE enabled=1 AND type!='rss' AND kind!='news' ORDER BY sort_order, id").all();
     const ids = (results || []).map((r) => r.id);
     if (!ids.length) return json({ error: '没有启用的数据源' }, 400);
     const job = {
@@ -229,7 +227,7 @@ async function handleApi(request, env, path, url, ctx) {
     if (!ids.length) return json({ removed: 0 });
     const ph = ids.map(() => '?').join(',');
     const { results } = await env.DB.prepare(
-      `SELECT id FROM sources WHERE last_status='error' AND id IN (${ph})`
+      `SELECT id FROM sources WHERE last_status='error' AND type!='rss' AND kind!='news' AND id IN (${ph})`
     ).bind(...ids).all();
     const finalIds = (results || []).map((r) => r.id);
     if (!finalIds.length) return json({ removed: 0 });
@@ -238,45 +236,9 @@ async function handleApi(request, env, path, url, ctx) {
     return json({ removed: res.meta?.changes || 0, ids: finalIds });
   }
 
-  // OPML 导出：现有 RSS 源生成订阅文件
-  if (path === '/api/admin/opml/export' && method === 'GET') {
-    const { results } = await env.DB.prepare("SELECT name, config, sort_order FROM sources WHERE type='rss' ORDER BY sort_order, id").all();
-    const xml = buildOpml(results || []);
-    return new Response(xml, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Content-Disposition': 'attachment; filename="navhub.opml"', 'Cache-Control': 'no-store' } });
-  }
-
-  // OPML 导入：解析 outline，按 URL 去重后批量建 RSS 源
-  if (path === '/api/admin/opml/import' && method === 'POST') {
-    const body = await request.json().catch(() => ({}));
-    const xml = String(body.xml || '');
-    if (!xml.trim()) return json({ error: 'OPML 内容为空' }, 400);
-    const items = parseOpml(xml);
-    if (!items.length) return json({ error: '未解析到有效的 RSS 订阅（需要 outline 的 xmlUrl 属性）' }, 400);
-
-    const existing = await env.DB.prepare("SELECT config FROM sources WHERE type='rss'").all();
-    const seen = new Set();
-    for (const row of existing.results || []) {
-      try { const c = JSON.parse(row.config || '{}'); if (c.url) seen.add(c.url.trim()); } catch {}
-    }
-    const maxSort = await env.DB.prepare('SELECT COALESCE(MAX(sort_order),0) AS m FROM sources').first();
-    let sortOrder = (maxSort?.m || 0);
-    const stmt = env.DB.prepare("INSERT INTO sources (name,type,kind,config,enabled,sort_order,interval_hours) VALUES (?,'rss','news',?,1,?,6)");
-    let added = 0, skipped = 0, duplicate = 0;
-    const names = [];
-    for (const it of items) {
-      const url = it.url.trim();
-      if (seen.has(url)) { skipped++; continue; }
-      seen.add(url);
-      sortOrder += 1;
-      await stmt.bind(it.name, JSON.stringify({ url }), sortOrder).run();
-      added++; names.push(it.name);
-    }
-    return json({ total: items.length, added, skipped, existing: existing.results?.length || 0, names });
-  }
-
   if (path === '/api/admin/clear' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
-    const table = ['updates', 'news', 'fetch_logs'].includes(body.table) ? body.table : null;
+    const table = ['updates', 'fetch_logs'].includes(body.table) ? body.table : null;
     if (!table) return json({ error: '无效表' }, 400);
     await env.DB.prepare(`DELETE FROM ${table}`).run();
     return json({ ok: true });
@@ -363,41 +325,6 @@ async function allSettings(env) {
   return out;
 }
 
-// ---------- OPML ----------
-function decodeXml(s = '') {
-  return String(s)
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&');
-}
-function xmlAttr(tag, name) {
-  const m = tag.match(new RegExp('\\b' + name + '\\s*=\\s*("([^"]*)"|\'([^\']*)\')', 'i'));
-  return m ? decodeXml(m[2] !== undefined ? m[2] : m[3]) : '';
-}
-function parseOpml(xml = '') {
-  const found = [];
-  const re = /<outline\b([^>]*)>/gi;
-  let m;
-  while ((m = re.exec(xml))) {
-    const url = xmlAttr(m[1], 'xmlUrl');
-    if (!/^https?:\/\//i.test(url)) continue; // 忽略分组 outline 与无效地址
-    const name = xmlAttr(m[1], 'title') || xmlAttr(m[1], 'text') || url;
-    found.push({ name, url });
-  }
-  return found;
-}
-function escXml(s = '') {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-}
-function buildOpml(sources = []) {
-  const outlines = sources.map((s) => {
-    let cfg = {}; try { cfg = JSON.parse(s.config || '{}'); } catch {}
-    if (!cfg.url) return '';
-    return `    <outline type="rss" text="${escXml(s.name)}" title="${escXml(s.name)}" xmlUrl="${escXml(cfg.url)}" htmlUrl="${escXml(cfg.url)}" />`;
-  }).filter(Boolean).join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head>\n    <title>NavHub 资讯订阅</title>\n  </head>\n  <body>\n${outlines}\n  </body>\n</opml>\n`;
-}
-
 // ---------- 抓取单个源 ----------
 async function fetchSource(env, src) {
   let config = {};
@@ -418,7 +345,7 @@ async function fetchSource(env, src) {
       inserted = 1;
     } else {
       const items = await runParser(src.type, config);
-      const table = src.kind === 'news' ? 'news' : 'updates';
+      const table = 'updates';
       const ins = env.DB.prepare(
         `INSERT OR IGNORE INTO ${table} (source_id,title,version,url,summary,published_at,fingerprint) VALUES (?,?,?,?,?,?,?)`
       );
@@ -427,7 +354,7 @@ async function fetchSource(env, src) {
         inserted += r.meta?.changes || 0;
       }
       // 标记"最新一条"：解析器已把首选项排在第一位（爱快 4.0 优先、群晖按日期最新）
-      if (table === 'updates' && items.length) {
+      if (items.length) {
         await env.DB.prepare('UPDATE updates SET is_latest=0 WHERE source_id=?').bind(src.id).run();
         const first = items[0];
         await env.DB.prepare('UPDATE updates SET is_latest=1 WHERE source_id=? AND fingerprint=?')
@@ -453,7 +380,8 @@ async function fetchSource(env, src) {
 // ids: 手动分批抓取时传入的源 id 数组（前端循环调用，避免单次请求 subrequest/时限超限）
 // trigger='cron' 且无 ids 时：抓最久未抓取的一批，下次 cron 自动轮换到下一批，确保覆盖全部源
 async function doFetchAll(env, trigger = 'manual', onlyId = null, ids = null) {
-  let sql = 'SELECT * FROM sources WHERE enabled=1';
+  // 资讯模块已下线：历史 RSS/资讯源不再抓取（数据保留在库中）
+  let sql = "SELECT * FROM sources WHERE enabled=1 AND type!='rss' AND kind!='news'";
   const params = [];
   if (onlyId) { sql += ' AND id=?'; params.push(onlyId); }
   if (Array.isArray(ids) && ids.length) {

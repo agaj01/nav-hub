@@ -133,7 +133,9 @@ $('#linkForm').addEventListener('submit', async (e) => {
 
 // ---------- 数据源管理 ----------
 function renderSources() {
-  $('#sourcesBody').innerHTML = STATE.sources.length ? STATE.sources.map((s) => {
+  // 资讯模块已下线：历史 RSS/资讯源保留在库中，但不在后台展示、不再抓取
+  const visible = STATE.sources.filter((s) => s.type !== 'rss' && s.kind !== 'news');
+  $('#sourcesBody').innerHTML = visible.length ? visible.map((s) => {
     let cfg = {}; try { cfg = JSON.parse(s.config || '{}'); } catch {}
     const cfgText = s.type === 'github' ? `${cfg.owner||''}/${cfg.repo||''}`
       : (cfg.url || cfg.pattern || '—');
@@ -143,7 +145,7 @@ function renderSources() {
     return `<tr>
       <td>${esc(s.name)}</td>
       <td><span class="pill type">${esc(s.type)}</span></td>
-      <td>${s.kind === 'news' ? '资讯' : '更新'}</td>
+      <td>更新</td>
       <td><span class="cell-url" title="${esc(cfgText)}">${esc(cfgText)}</span></td>
       <td class="muted">${esc(s.last_fetch_at || '—')}</td>
       <td>${s.enabled ? status : '<span class="pill off">停用</span>'}</td>
@@ -183,7 +185,7 @@ function toggleConditional() {
   $('#cond-synology').hidden = t !== 'synology';
   $('#cond-generic').hidden = t !== 'generic';
   $('#cond-url').hidden = (t === 'synology' || t === 'github');
-  $('#sourceForm').elements.url.placeholder = t === 'rss' ? 'RSS Feed 地址' : '页面 URL（爱快/通用）';
+  $('#sourceForm').elements.url.placeholder = '页面 URL（爱快/通用）';
 }
 $('#sourceForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -203,47 +205,6 @@ $('#sourceForm').addEventListener('submit', async (e) => {
     closeModal('sourceModal'); toast('已保存'); await loadState();
   } catch (err) { toast(err.message); }
 });
-
-// ---------- OPML 导入 / 导出 ----------
-function openOpmlModal() {
-  $('#opmlFile').value = '';
-  $('#opmlText').value = '';
-  $('#opmlModal').hidden = false;
-}
-$('#opmlFile').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try {
-    const text = await file.text();
-    $('#opmlText').value = text;
-    toast(`已读取 ${file.name}`);
-  } catch (err) { toast('读取文件失败：' + err.message); }
-});
-async function importOpml() {
-  const xml = $('#opmlText').value.trim();
-  if (!xml) { toast('请选择文件或粘贴 OPML 内容'); return; }
-  const btn = $('#opmlImportBtn'); btn.disabled = true; btn.textContent = '导入中…';
-  try {
-    const r = await api('/api/admin/opml/import', 'POST', { xml });
-    closeModal('opmlModal');
-    await loadState();
-    toast(`导入完成：新增 ${r.added} 个，重复跳过 ${r.skipped} 个`);
-  } catch (err) { toast(err.message); }
-  finally { btn.disabled = false; btn.textContent = '导入'; }
-}
-async function exportOpml() {
-  try {
-    const res = await fetch('/api/admin/opml/export');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const blob = await res.blob();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'navhub.opml';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast('OPML 已导出');
-  } catch (err) { toast('导出失败：' + err.message); }
-}
 
 async function fetchOne(id) {
   toast('正在抓取…');
@@ -308,7 +269,7 @@ async function resumeJobIfRunning() {
 
 // ---------- 一键移除错误源 ----------
 function openRemoveErrorsModal() {
-  const errs = STATE.sources.filter((s) => s.last_status === 'error');
+  const errs = STATE.sources.filter((s) => s.last_status === 'error' && s.type !== 'rss' && s.kind !== 'news');
   const list = $('#removeErrorsList');
   if (!errs.length) {
     list.innerHTML = '<div class="log-empty">当前没有抓取失败的数据源。</div>';
@@ -366,7 +327,7 @@ $('#clearLogsBtn').addEventListener('click', async () => {
   catch (e) { toast(e.message); }
 });
 async function clearData(table) {
-  if (!confirm(`确定清空${table === 'updates' ? '更新记录' : '资讯记录'}？`)) return;
+  if (!confirm(`确定清空更新记录？`)) return;
   try { await api('/api/admin/clear', 'POST', { table }); toast('已清空'); await loadState(); }
   catch (e) { toast(e.message); }
 }

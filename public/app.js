@@ -1,5 +1,5 @@
 const $ = (s) => document.querySelector(s);
-let DATA = { settings: {}, links: [], sources: [], updates: [], news: [] };
+let DATA = { settings: {}, links: [], sources: [], updates: [] };
 // 访问模式：external 用外网链接，internal 优先用内网链接（为空则回退外网）
 let currentMode = localStorage.getItem('navhub-mode') === 'internal' ? 'internal' : 'external';
 // 更新追踪未读提醒：只记录本机已读到的最大更新 id
@@ -162,23 +162,6 @@ function renderUpdates() {
     </a>`).join('');
 }
 
-function renderNews() {
-  const list = DATA.news.filter((n) => matchesQuery(`${n.title} ${n.summary}`));
-  const sourceMap = Object.fromEntries(DATA.sources.map((s) => [s.id, s.name]));
-  $('#newsMeta').textContent = `共 ${DATA.news.length} 条`;
-  const el = $('#newsList');
-  if (!list.length) {
-    el.innerHTML = `<div class="empty"><div class="empty-icon">▤</div>暂无资讯，可在后台添加 RSS 数据源</div>`;
-    return;
-  }
-  el.innerHTML = list.map((n) => `
-    <a class="news-item" href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener">
-      <div class="news-title">${esc(n.title)}</div>
-      <div class="news-meta"><span>${esc(sourceMap[n.source_id] || '资讯')}</span><span>${esc(fmtDate(n.published_at))}</span></div>
-      ${n.summary ? `<div class="news-summary">${esc(n.summary)}</div>` : ''}
-    </a>`).join('');
-}
-
 function renderOil() {
   const d = DATA.oil;
   const el = $('#oilCard');
@@ -203,7 +186,6 @@ function renderOil() {
 function renderAll() {
   renderLinks();
   renderUpdates();
-  renderNews();
   renderOil();
   const times = DATA.sources.map((s) => s.last_fetch_at).filter(Boolean).sort();
   if (times.length) $('#fetchStatus').textContent = `最近抓取：${times[times.length - 1]}`;

@@ -208,51 +208,6 @@ export async function parseGithub(config) {
   return items.slice(0, 10);
 }
 
-// ---------- 通用 RSS（支持 RSS2 与 Atom）----------
-export async function parseRss(config) {
-  const url = config.url;
-  if (!url) throw new Error('RSS 源需要配置 url');
-  let xml = await fetchText(url);
-  // 先把 CDATA 内容展开为纯文本（CDATA 内的标题/链接才不会被 stripTags 当标签吃掉）
-  xml = xml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, c) => c.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
-
-  const items = [];
-  const blockRe = /<(item|entry)[\s>]([\s\S]*?)<\/\1>/gi;
-  for (const m of xml.matchAll(blockRe)) {
-    const block = m[2];
-    const pick = (tag) => {
-      const r = new RegExp(`<${tag}(?:\\s[^>]*)?>[\\s\\S]*?<\\/${tag}>`, 'i');
-      const t = block.match(r);
-      if (!t) return '';
-      let inner = t[0].replace(/^<[^>]+>/, '').replace(/<\/[^>]+>$/, '');
-      // CDATA：去掉 <![CDATA[ ... ]]> 包装，保留内容
-      inner = inner.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
-      return stripTags(inner);
-    };
-    let link = pick('link');
-    if (!link) {
-      const href = block.match(/<link[^>]*href=["']([^"']+)["']/i);
-      link = href ? decodeEntities(href[1]) : '';
-    }
-    const title = pick('title');
-    if (!title) continue;
-    const dateRaw = pick('pubDate') || pick('published') || pick('updated') || pick('dc:date');
-    const parsed = new Date(dateRaw);
-    const published = isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
-    items.push({
-      title,
-      version: '',
-      url: link,
-      summary: (pick('description') || pick('summary') || pick('content') || '').slice(0, 200).trim(),
-      published_at: published,
-      fingerprint: fingerprint('rss:' + (link || title), published),
-    });
-  }
-
-  if (!items.length) throw new Error('RSS 未解析到条目');
-  return dedupe(items).slice(0, 20);
-}
-
 // ---------- 通用 HTML（后台自定义选择器：每条正则）----------
 export async function parseGeneric(config) {
   const url = config.url;
@@ -325,7 +280,6 @@ export const PARSERS = {
   ikuai: parseIkuai,
   synology: parseSynology,
   github: parseGithub,
-  rss: parseRss,
   generic: parseGeneric,
   oil: parseOil,
 };

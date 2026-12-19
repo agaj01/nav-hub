@@ -16,21 +16,11 @@
 
 - **导航**：每个站点一条记录，含外网链接（必填）+ 内网链接（可选）；前台一个总开关切换，切到内网时未设内网链接的站点仍用外网链接；按分类聚合、支持搜索
 - **更新追踪**：爱快固件（抓 4.0 下载页）、群晖 DSM、GitHub Releases、自定义站点（URL + 正则）；每个数据源前台只显示一条（抓取时排序决定，爱快 4.0 优先、群晖按版本号最新）
-- **热点资讯**：多个 RSS 源聚合，一条一行
+- **油价预测**：团友网快照（变化率 / 下轮预测 / 工作日 / 计算日 / 调价日）
 - **后台**：`/admin` 登录后可增删改导航/数据源、手动抓取、查看日志、改站点信息与密码
 - **鉴权**：单管理员，PBKDF2 密码哈希 + HMAC 签名 Cookie，不依赖 CF Access
 
-## 已验证可用的资讯 RSS 源（2026-12-18 实测）
-
-| 源 | URL | 默认启用 |
-|---|---|---|
-| IT之家 | https://www.ithome.com/rss/ | 是 |
-| Solidot | https://www.solidot.org/index.rss | 是 |
-| InfoQ 中文 | https://www.infoq.cn/feed | 是 |
-| 开源中国 | https://www.oschina.net/news/rss | 是 |
-| 阮一峰周刊 | https://github.com/ruanyf/weekly/commits/master.atom | 否（低频，24h） |
-| 少数派 | https://sspai.com/feed | 否 |
-| 虎嗅 / 36氪 / cnBeta | — | 实测不可解析，不建议使用 |
+> 热点资讯模块已于 2026-12-20 下线（改用其他 App 看资讯）。历史 RSS 源与 news 表数据仍保留在 D1 中，但前台/后台不再展示，定时任务也不再抓取，可随时恢复。
 
 ## 目录结构
 
@@ -108,10 +98,10 @@ wrangler deploy
 | 爱快 `ikuai` | URL（可选） | 抓官方下载页，提取 4.0/3.0/企业版版本号+日期，4.0 优先；无独立日志页时读页面内嵌更新内容 |
 | 群晖 `synology` | 机型 `model`（可选）、`dsm_major`（可选）、`lang`（可选） | 走官方 `findChangeLog` API（页面是 JS 渲染，静态 HTML 抓不到）；不填参数列出全部版本 |
 | GitHub `github` | owner、repo | 如 `microsoft` / `vscode`，抓 Releases |
-| RSS `rss` | URL | 任意 RSS/Atom Feed |
 | 通用 `generic` | URL、正则、flags | 正则第 1 组为标题，第 2 组为日期 |
+| 油价 `oil` | URL（可选） | 团友网油价预测页，单例快照 |
 
-「类别」选**更新追踪**会进前台「更新追踪」页，选**热点资讯**会进「热点资讯」页。
+数据源类别固定为更新追踪。
 
 ## 安全说明
 
