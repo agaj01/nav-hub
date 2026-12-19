@@ -2,6 +2,9 @@ const $ = (s) => document.querySelector(s);
 let DATA = { settings: {}, links: [], sources: [], updates: [], news: [] };
 // 访问模式：external 用外网链接，internal 优先用内网链接（为空则回退外网）
 let currentMode = localStorage.getItem('navhub-mode') === 'internal' ? 'internal' : 'external';
+// 更新追踪未读提醒：只记录本机已读到的最大更新 id
+const SEEN_KEY = 'navhub-updates-seen';
+let lastSeenUpdateId = Number(localStorage.getItem(SEEN_KEY) || 0) || 0;
 
 function esc(s = '') {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -47,8 +50,25 @@ document.querySelectorAll('.tab').forEach((btn) => {
     document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
     btn.classList.add('active');
     $('#panel-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'updates') markUpdatesRead();
   });
 });
+
+// 徽标只显示比上次已读 id 更新的条数
+function refreshUpdateBadge() {
+  const n = DATA.updates.filter((u) => Number(u.id) > lastSeenUpdateId).length;
+  const badge = $('#updateBadge');
+  badge.textContent = n ? String(n) : '';
+  badge.style.display = n ? '' : 'none';
+}
+function markUpdatesRead() {
+  const maxId = DATA.updates.reduce((m, u) => Math.max(m, Number(u.id) || 0), 0);
+  if (maxId > lastSeenUpdateId) {
+    lastSeenUpdateId = maxId;
+    localStorage.setItem(SEEN_KEY, String(maxId));
+  }
+  refreshUpdateBadge();
+}
 
 // 内外网模式切换（全局开关，记忆到 localStorage）
 function applyModeUI() {
@@ -123,7 +143,7 @@ function renderUpdates() {
     .filter((u) => matchesQuery(`${u.title} ${u.summary}`))
     .sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''));
   const sourceMap = Object.fromEntries(DATA.sources.map((s) => [s.id, s.name]));
-  $('#updateBadge').textContent = DATA.updates.length || '';
+  refreshUpdateBadge();
   $('#updateMeta').textContent = `共 ${DATA.updates.length} 条`;
   const el = $('#updateList');
   if (!list.length) {
