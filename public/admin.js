@@ -254,14 +254,24 @@ async function fetchOne(id) {
   } catch (e) { toast(e.message); }
 }
 $('#fetchAllBtn').addEventListener('click', async () => {
-  const btn = $('#fetchAllBtn'); btn.disabled = true; btn.textContent = '抓取中…';
+  const btn = $('#fetchAllBtn');
+  // 分批抓取：源多时单次请求会超出 Worker 时长/子请求上限导致后面的源不抓。
+  // 每批 20 个循环调用，前端显示进度，确保每个源都被抓到。
+  const ids = STATE.sources.filter((s) => s.enabled).map((s) => s.id);
+  if (!ids.length) { toast('没有启用的数据源'); return; }
+  const BATCH = 20;
+  btn.disabled = true;
+  let ok = 0, err = 0;
   try {
-    const r = await api('/api/admin/fetch', 'POST', {});
-    const ok = r.report.filter((x) => x.status === 'ok').length;
-    const err = r.report.filter((x) => x.status === 'error').length;
-    toast(`完成：${ok} 成功${err ? ` / ${err} 失败` : ''}`);
-    await loadState();
-  } catch (e) { toast(e.message); }
+    for (let i = 0; i < ids.length; i += BATCH) {
+      btn.textContent = `抓取中 ${Math.min(i + BATCH, ids.length)}/${ids.length}`;
+      const r = await api('/api/admin/fetch', 'POST', { ids: ids.slice(i, i + BATCH) });
+      ok += r.report.filter((x) => x.status === 'ok').length;
+      err += r.report.filter((x) => x.status === 'error').length;
+      await loadState(); // 每批刷新，状态实时可见
+    }
+    toast(`完成：${ok} 成功${err ? ` / ${err} 失败` : ''}（共 ${ids.length} 个源）`);
+  } catch (e) { toast('抓取中断：' + e.message); }
   finally { btn.disabled = false; btn.textContent = '↻ 抓取全部'; }
 });
 

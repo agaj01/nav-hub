@@ -65,10 +65,19 @@ export function releaseNoteText(html = '') {
 }
 
 async function fetchText(url, opts = {}) {
-  const res = await fetch(url, {
-    headers: { 'User-Agent': UA, Accept: 'text/html,application/json,application/rss+xml,application/xml;q=0.9,*/*;q=0.8' },
-    cf: { cacheTtl: opts.cacheTtl ?? 0 },
-  });
+  // 单源超时：避免个别慢源拖垮整批抓取（Cloudflare Workers 支持 AbortSignal.timeout）
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeout ?? 12000);
+  let res;
+  try {
+    res = await fetch(url, {
+      headers: { 'User-Agent': UA, Accept: 'text/html,application/json,application/rss+xml,application/xml;q=0.9,*/*;q=0.8' },
+      cf: { cacheTtl: opts.cacheTtl ?? 0 },
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
   return await res.text();
 }

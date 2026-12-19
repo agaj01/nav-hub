@@ -179,7 +179,8 @@ async function handleApi(request, env, path, url) {
 
   if (path === '/api/admin/fetch' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
-    const result = await doFetchAll(env, 'manual', body.source_id);
+    const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0) : null;
+    const result = await doFetchAll(env, 'manual', body.source_id, ids && ids.length ? ids : null);
     return json(result);
   }
 
@@ -277,63 +278,84 @@ function buildOpml(sources = []) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head>\n    <title>NavHub 资讯订阅</title>\n  </head>\n  <body>\n${outlines}\n  </body>\n</opml>\n`;
 }
 
-// ---------- 抓取所有启用的源 ----------
-async function doFetchAll(env, trigger = 'manual', onlyId = null) {
+// ---------- 抓取单个源 ----------
+async function fetchSource(env, src) {
+  let config = {};
+  try { config = JSON.parse(src.config || '{}'); } catch { config = {}; }
+  try {
+    let inserted = 0;
+    if (src.type === 'oil') {
+      // 油价预测是单例快照，直接覆盖 oil_forecast 第 1 行
+      const d = await runParser(src.type, config);
+      await env.DB.prepare(
+        `INSERT INTO oil_forecast (id,change_rate,prediction,direction,workday,calc_date,next_adjust_date,source_url,source_id,fetched_at)
+         VALUES (1,?,?,?,?,?,?,?,?,datetime('now'))
+         ON CONFLICT(id) DO UPDATE SET change_rate=excluded.change_rate, prediction=excluded.prediction,
+           direction=excluded.direction, workday=excluded.workday, calc_date=excluded.calc_date,
+           next_adjust_date=excluded.next_adjust_date, source_url=excluded.source_url,
+           source_id=excluded.source_id, fetched_at=datetime('now')`
+      ).bind(d.change_rate, d.prediction, d.direction, d.workday, d.calc_date, d.next_adjust_date, d.source_url, src.id).run();
+      inserted = 1;
+    } else {
+      const items = await runParser(src.type, config);
+      const table = src.kind === 'news' ? 'news' : 'updates';
+      const ins = env.DB.prepare(
+        `INSERT OR IGNORE INTO ${table} (source_id,title,version,url,summary,published_at,fingerprint) VALUES (?,?,?,?,?,?,?)`
+      );
+      for (const it of items) {
+        const r = await ins.bind(src.id, it.title, it.version || '', it.url || '', it.summary || '', it.published_at || '', it.fingerprint).run();
+        inserted += r.meta?.changes || 0;
+      }
+      // 标记"最新一条"：解析器已把首选项排在第一位（爱快 4.0 优先、群晖按日期最新）
+      if (table === 'updates' && items.length) {
+        await env.DB.prepare('UPDATE updates SET is_latest=0 WHERE source_id=?').bind(src.id).run();
+        const first = items[0];
+        await env.DB.prepare('UPDATE updates SET is_latest=1 WHERE source_id=? AND fingerprint=?')
+          .bind(src.id, first.fingerprint).run();
+      }
+    }
+    await env.DB.prepare('UPDATE sources SET last_fetch_at=datetime("now"), last_status=?, last_error=? WHERE id=?')
+      .bind('ok', '', src.id).run();
+    await env.DB.prepare('INSERT INTO fetch_logs (source_id,source_name,status,message,item_count) VALUES (?,?,?,?,?)')
+      .bind(src.id, src.name, 'ok', `新增 ${inserted} 条`, inserted).run();
+    return { id: src.id, name: src.name, status: 'ok', inserted };
+  } catch (e) {
+    const msg = (e.message || '未知错误').slice(0, 300);
+    await env.DB.prepare('UPDATE sources SET last_fetch_at=datetime("now"), last_status=?, last_error=? WHERE id=?')
+      .bind('error', msg, src.id).run();
+    await env.DB.prepare('INSERT INTO fetch_logs (source_id,source_name,status,message) VALUES (?,?,?,?)')
+      .bind(src.id, src.name, 'error', msg).run();
+    return { id: src.id, name: src.name, status: 'error', error: msg };
+  }
+}
+
+// ---------- 抓取源 ----------
+// ids: 手动分批抓取时传入的源 id 数组（前端循环调用，避免单次请求 subrequest/时限超限）
+// trigger='cron' 且无 ids 时：抓最久未抓取的一批，下次 cron 自动轮换到下一批，确保覆盖全部源
+async function doFetchAll(env, trigger = 'manual', onlyId = null, ids = null) {
   let sql = 'SELECT * FROM sources WHERE enabled=1';
   const params = [];
   if (onlyId) { sql += ' AND id=?'; params.push(onlyId); }
-  sql += ' ORDER BY sort_order';
+  if (Array.isArray(ids) && ids.length) {
+    sql += ` AND id IN (${ids.map(() => '?').join(',')})`;
+    params.push(...ids);
+  }
+  if (trigger === 'cron' && !onlyId && !ids) {
+    sql += ' ORDER BY (last_fetch_at IS NOT NULL), last_fetch_at ASC, id ASC LIMIT 40';
+  } else {
+    sql += ' ORDER BY sort_order';
+  }
   const { results } = await env.DB.prepare(sql).bind(...params).all();
+  const list = results || [];
   const report = [];
-
-  for (const src of results || []) {
-    let config = {};
-    try { config = JSON.parse(src.config || '{}'); } catch { config = {}; }
-    try {
-      let inserted = 0;
-      if (src.type === 'oil') {
-        // 油价预测是单例快照，直接覆盖 oil_forecast 第 1 行
-        const d = await runParser(src.type, config);
-        await env.DB.prepare(
-          `INSERT INTO oil_forecast (id,change_rate,prediction,direction,workday,calc_date,next_adjust_date,source_url,source_id,fetched_at)
-           VALUES (1,?,?,?,?,?,?,?,?,datetime('now'))
-           ON CONFLICT(id) DO UPDATE SET change_rate=excluded.change_rate, prediction=excluded.prediction,
-             direction=excluded.direction, workday=excluded.workday, calc_date=excluded.calc_date,
-             next_adjust_date=excluded.next_adjust_date, source_url=excluded.source_url,
-             source_id=excluded.source_id, fetched_at=datetime('now')`
-        ).bind(d.change_rate, d.prediction, d.direction, d.workday, d.calc_date, d.next_adjust_date, d.source_url, src.id).run();
-        inserted = 1;
-      } else {
-        const items = await runParser(src.type, config);
-        const table = src.kind === 'news' ? 'news' : 'updates';
-        const ins = env.DB.prepare(
-          `INSERT OR IGNORE INTO ${table} (source_id,title,version,url,summary,published_at,fingerprint) VALUES (?,?,?,?,?,?,?)`
-        );
-        for (const it of items) {
-          const r = await ins.bind(src.id, it.title, it.version || '', it.url || '', it.summary || '', it.published_at || '', it.fingerprint).run();
-          inserted += r.meta?.changes || 0;
-        }
-        // 标记"最新一条"：解析器已把首选项排在第一位（爱快 4.0 优先、群晖按日期最新）
-        if (table === 'updates' && items.length) {
-          await env.DB.prepare('UPDATE updates SET is_latest=0 WHERE source_id=?').bind(src.id).run();
-          const first = items[0];
-          await env.DB.prepare('UPDATE updates SET is_latest=1 WHERE source_id=? AND fingerprint=?')
-            .bind(src.id, first.fingerprint).run();
-        }
-      }
-      await env.DB.prepare('UPDATE sources SET last_fetch_at=datetime("now"), last_status=?, last_error=? WHERE id=?')
-        .bind('ok', '', src.id).run();
-      await env.DB.prepare('INSERT INTO fetch_logs (source_id,source_name,status,message,item_count) VALUES (?,?,?,?,?)')
-        .bind(src.id, src.name, 'ok', `新增 ${inserted} 条`, inserted).run();
-      report.push({ id: src.id, name: src.name, status: 'ok', inserted });
-    } catch (e) {
-      const msg = (e.message || '未知错误').slice(0, 300);
-      await env.DB.prepare('UPDATE sources SET last_fetch_at=datetime("now"), last_status=?, last_error=? WHERE id=?')
-        .bind('error', msg, src.id).run();
-      await env.DB.prepare('INSERT INTO fetch_logs (source_id,source_name,status,message) VALUES (?,?,?,?)')
-        .bind(src.id, src.name, 'error', msg).run();
-      report.push({ id: src.id, name: src.name, status: 'error', error: msg });
+  const CONC = 8; // 小并发：加速抓取，同时控制 subrequest 数量
+  let cursor = 0;
+  async function worker() {
+    while (cursor < list.length) {
+      const src = list[cursor++];
+      report.push(await fetchSource(env, src));
     }
   }
+  await Promise.all(Array.from({ length: Math.min(CONC, list.length) }, () => worker()));
   return { trigger, total: report.length, report };
 }
